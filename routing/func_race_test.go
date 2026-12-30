@@ -175,6 +175,82 @@ func TestRaceRejectsEmptyBody(t *testing.T) {
 	}
 }
 
+func TestRaceSurvivesLoserBodyClosePanic(t *testing.T) {
+	slow := &slowPanicCloseModel{headerDelay: 150 * time.Millisecond}
+	fast := &delayedTokenModel{
+		label:      "fast",
+		tokenDelay: 5 * time.Millisecond,
+		body:       "fast-token",
+	}
+
+	req, err := http.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := Race(slow, fast).Invoke(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { CloseBody(res.Body) }()
+
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(body) != "fast-token" {
+		t.Fatalf("winner body = %q", body)
+	}
+}
+
+type slowPanicCloseModel struct {
+	headerDelay time.Duration
+}
+
+func (m *slowPanicCloseModel) Label() string { return "slow-panic-close" }
+
+func (m *slowPanicCloseModel) Startup(context.Context) error { return nil }
+
+func (m *slowPanicCloseModel) Ping(context.Context) (bool, error) { return true, nil }
+
+func (m *slowPanicCloseModel) Loaded(context.Context) (bool, error) { return true, nil }
+
+func (m *slowPanicCloseModel) Invoke(req *http.Request) (*http.Response, error) {
+	if m.headerDelay > 0 {
+		timer := time.NewTimer(m.headerDelay)
+		defer timer.Stop()
+		select {
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		case <-timer.C:
+		}
+	}
+
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     make(http.Header),
+		Body:       &readablePanicCloser{data: []byte("slow-token")},
+	}, nil
+}
+
+type readablePanicCloser struct {
+	data []byte
+	off  int
+}
+
+func (r *readablePanicCloser) Read(p []byte) (int, error) {
+	if r.off >= len(r.data) {
+		return 0, io.EOF
+	}
+	n := copy(p, r.data[r.off:])
+	r.off += n
+	return n, nil
+}
+
+func (readablePanicCloser) Close() error {
+	panic("close panic")
+}
+
 func TestAwaitFirstTokenRejectsEmptyBody(t *testing.T) {
 	res := &http.Response{
 		StatusCode: http.StatusOK,

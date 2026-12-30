@@ -123,6 +123,10 @@ func invokeIndicatesUnhealthy(req *http.Request, err error) bool {
 		return false
 	}
 
+	if errors.Is(err, ErrConcurrencyLimit) {
+		return false
+	}
+
 	var upstreamErr *UpstreamError
 	if errors.As(err, &upstreamErr) {
 		return upstreamErr.Retryable()
