@@ -1,24 +1,12 @@
 # Inference routing cookbook
 
-Practical recipes for hybrid setups: a gaming PC or two, a laptop, and maybe a cloud API key. Each recipe below states the problem, gives a complete config, and explains what happens when things work and when they do not.
-
-For syntax details see [configuration.md](configuration.md) and [functions.md](functions.md). Copy-paste configs for testing live under [examples/](examples/).
-
-## Before you combine recipes
-
-**When lmux can still try another backend.** Upstream models treat any HTTP status outside 2xx as a failed invoke before a response body is returned (`upstream/openai.go`). Combinators such as `priority`, `random`, and `loaded` then move to the next candidate. The same applies when the upstream connection fails or times out before a response arrives, when `healthy` skips an unhealthy wrapper (`ErrUnhealthy`), when `loaded` finds no loaded candidate (`ErrNotLoaded`), or when `classify` cannot pick a rule and no fallback is configured.
-
-**When lmux cannot switch backends.** Once a candidate’s invoke succeeds (HTTP 2xx), lmux returns that response to the client. For non-streaming completions it copies the body; for streaming (`Content-Type: text/event-stream`) it forwards chunks until EOF or a read/write error (`server.go` `serveModel` / `streamResponse`). There is no mid-stream failover. If the connection drops partway through, the client sees a partial stream and lmux logs `stream interrupted`; it does not call the next entry in `priority`.
-
-**`race` and the first token.** `race` waits until a winner has returned at least one byte of response body (`awaitFirstToken` in `routing/func_race.go`) before declaring a winner and cancelling losers. If every racer errors or returns an empty body before the first byte, `race` fails and an outer `priority` can try the next option. After the first byte, behaviour matches other combinators: no fallback for the rest of the stream.
-
-**`classify` is two steps.** Classification uses a separate non-streaming chat completion against the classifier model (`routing/chat.go` sets `"stream": false`). The user’s request (including streaming) is then sent once to the chosen rule model or fallback. Classifier failures do not stream to the client; they either select the fallback or fail the request before the main completion starts.
+Copy-paste configs for hybrid homelabs: gaming PCs, a laptop, optional cloud API. Each recipe states the problem, gives a full config, and what to expect when things work or break. Syntax reference: [configuration.md](configuration.md), [functions.md](functions.md). Matching files live in [examples/](examples/).
 
 ## Recipe 1 — Prefer local inference with cloud fallback
 
-**Problem.** You want free local inference when the PC is on, but chats should still work when Ollama is stopped or returns errors.
+**Problem.** You want local inference when the box is up, and cloud when it is not.
 
-**Benefit.** One stable public name; cloud spend only when local is unavailable.
+**Benefit.** One public model name; cloud spend only when local cannot serve.
 
 ```conf
 upstream ollama {
@@ -32,25 +20,27 @@ upstream openai {
 }
 
 public model assistant = priority(
-    ollama["qwen2.5:7b"],
+    healthy(ollama["qwen2.5:7b"], 10s),
     openai["gpt-4o-mini"],
 )
 ```
 
 | Case | What happens |
 | --- | --- |
-| Normal | Local Ollama answers; cloud is never contacted. |
-| Local down or returns 4xx/5xx | lmux tries cloud with the same user messages. |
-| Both fail | OpenAI-style error (often `503` or `429` depending on upstream statuses). |
-| Streaming | Failover applies only until a backend returns 2xx; after that the stream is pinned to that backend. |
+| Normal | Local answers; cloud is not used. |
+| Ollama stopped (connection refused) | Health marks local down quickly; the next chat tries cloud without a long wait. |
+| PC off or LAN drop (TCP never completes) | Without `healthy`, each chat could sit on the default HTTP dial timeout (~30s on this stack) before cloud runs. Wrapping local in `healthy` skips local while health is down so cloud is tried immediately. |
+| Both fail | OpenAI-style error back to the client. |
 
-**Tradeoff.** Every message hits local first, so a slow but “up” local server delays cloud fallback until local returns an error status (not until slow first token—once local returns 200, you are on local for the whole response).
+**Health checks (local only; do not wrap API-key cloud upstreams in `healthy` until upstream pings send the key).** On startup, local is treated as down until the first ping succeeds. Pings use the same HTTP client as chat requests—no shorter ping-specific timeout—so a black-holed host can take ~30s per ping to fail. While local is marked down, chats skip straight to cloud; every `10s` a new ping can mark local up again. A failed chat can also mark local down until the next successful ping.
+
+**Tradeoff.** Right after lmux starts, local stays skipped until the first ping finishes—brief cloud-only window even if Ollama is ready. Slow but healthy local still serves the full response once chosen (no mid-stream switch).
 
 ## Recipe 2 — Load-balance multiple GPUs
 
-**Problem.** You run the same model on two machines (for example NVIDIA and AMD boxes) and want work spread across them instead of always hammering one host.
+**Problem.** The same model runs on two machines and you want work spread across them.
 
-**Benefit.** `random` shuffles GPU order per request, then tries each until one succeeds—rough load spreading with automatic failover to the other GPU and then cloud.
+**Benefit.** Per request, GPU order is shuffled, then tried in that order; cloud is last.
 
 ```conf
 upstream gpu-nvidia {
@@ -70,8 +60,8 @@ upstream openai {
 
 public model assistant = priority(
     random(
-        gpu-nvidia["qwen2.5:7b"],
-        gpu-amd["qwen2.5:7b"],
+        healthy(gpu-nvidia["qwen2.5:7b"], 10s),
+        healthy(gpu-amd["qwen2.5:7b"], 10s),
     ),
     openai["gpt-4o-mini"],
 )
@@ -79,18 +69,17 @@ public model assistant = priority(
 
 | Case | What happens |
 | --- | --- |
-| Normal | One GPU is chosen at random for this request; if it returns 2xx, that GPU serves the completion. |
-| First GPU errors | lmux tries the second GPU in the shuffled order without the client retrying. |
-| Both GPUs error | Cloud fallback runs. |
-| Streaming | Order is chosen before streaming starts; no switch mid-stream. |
+| Normal | One healthy GPU serves the request. |
+| One machine off or unreachable | Unhealthy GPU is skipped; the other is tried, then cloud. |
+| Both local paths fail | Cloud fallback. |
 
-**Tradeoff.** This is probabilistic load balancing, not strict per-GPU concurrency limits or queueing. Two hot GPUs can still skew random over short windows. For “fastest GPU wins” on each prompt, see `race` in [functions.md](functions.md) (higher simultaneous load on both GPUs).
+**Tradeoff.** Same health behaviour as Recipe 1 on each GPU. Probabilistic balancing, not strict quotas. For lowest latency per prompt at the cost of duplicate load, see `race` in [functions.md](functions.md).
 
 ## Recipe 3 — Avoid expensive model swapping (`loaded`)
 
-**Problem.** Loading a large model into VRAM takes minutes. You want to use whichever local copy is already resident, and only pay the swap cost when nothing is loaded.
+**Problem.** Loading a large model into VRAM takes minutes. Prefer a copy already in memory; if none, you still want a local run to load—not permanent cloud offload.
 
-**Benefit.** `loaded` picks the first upstream that reports the model in Ollama’s process list (`GET /api/ps`); if none are loaded, the chain continues to cloud (or another model).
+**Benefit.** Use loaded GPUs first, then any local GPU (which may cold-load), then cloud.
 
 ```conf
 upstream gpu-nvidia {
@@ -113,24 +102,41 @@ public model assistant = priority(
         gpu-nvidia["qwen2.5:7b"],
         gpu-amd["qwen2.5:7b"],
     ),
+    random(
+        gpu-nvidia["qwen2.5:7b"],
+        gpu-amd["qwen2.5:7b"],
+    ),
     openai["gpt-4o-mini"],
 )
 ```
 
 | Case | What happens |
 | --- | --- |
-| Normal | Request goes to the first listed GPU that already has `qwen2.5:7b` in `/api/ps`. |
-| Nothing loaded locally | `loaded` fails with `ErrNotLoaded`; cloud serves the request. |
-| `/api/ps` unreachable on a GPU | That candidate is skipped with a logged warning; other candidates are still checked. |
-| Streaming | Backend is selected before the completion is forwarded; no change mid-stream. |
+| Model already in VRAM on a GPU | That GPU serves; no swap. |
+| Nothing loaded | `loaded` steps aside; `random` picks a local GPU and Ollama can load the model (you pay swap time once). |
+| All local paths fail | Cloud serves. |
 
-**Tradeoff.** Non-Ollama upstreams (including cloud) return `404` on `/api/ps` and are treated as **always loaded** (`upstream/openai.go`). Do not place a cloud model *inside* `loaded(...)` if you intended “only when loaded in VRAM”—put cloud *after* `loaded` in `priority`, as above. Listing cloud inside `loaded` would make it always eligible and defeat the purpose.
+**Prefer cloud over waiting (optional).** If empty VRAM should never trigger a local load:
+
+```conf
+public model assistant-cloud-when-cold = priority(
+    loaded(
+        gpu-nvidia["qwen2.5:7b"],
+        gpu-amd["qwen2.5:7b"],
+    ),
+    openai["gpt-4o-mini"],
+)
+```
+
+**Consequence:** While nothing is loaded locally, every request goes to cloud and local GPUs may stay unloaded indefinitely.
+
+**Tradeoff.** Cloud providers do not expose Ollama’s process list; never put cloud *inside* `loaded(...)`—it would always look “loaded.” Put cloud only after local stages in `priority`, as above.
 
 ## Recipe 4 — Model-specific parameter overrides
 
-**Problem.** Clients send one temperature and token limit, but your cheap local model needs a higher cap and your cloud model should stay deterministic.
+**Problem.** Clients send one temperature and token limit; backends need different values.
 
-**Benefit.** `override` rewrites JSON fields on the forwarded request so each backend gets appropriate parameters without changing client code.
+**Benefit.** Overrides rewrite JSON fields on the way upstream without client changes.
 
 ```conf
 upstream ollama {
@@ -152,7 +158,7 @@ model local-chat = override(
 )
 
 public model assistant = priority(
-    local-chat,
+    healthy(local-chat, 10s),
     override(
         openai["gpt-4o-mini"],
         {
@@ -165,18 +171,16 @@ public model assistant = priority(
 
 | Case | What happens |
 | --- | --- |
-| Normal | Local requests get `temperature` 0.7 and `max_tokens` 4096; cloud gets 0.2 and 1024. |
-| Local fails | Cloud request still receives the cloud overrides. |
-| Invalid JSON body | `override` fails at invoke time before any upstream is called. |
-| Streaming | Overrides apply to the outbound request before streaming begins; they do not change mid-stream. |
+| Normal | Local gets 0.7 / 4096; cloud gets 0.2 / 1024. |
+| Local unhealthy | Cloud path still uses its overrides. |
 
-**Tradeoff.** Overrides replace top-level JSON keys only for that invoke path. They do not merge nested objects field-by-field beyond what `json.Marshal` produces for each value.
+**Tradeoff.** Overrides replace top-level JSON keys for that path only.
 
 ## Recipe 5 — Classify requests by complexity
 
-**Problem.** Small prompts should stay on a fast local model; harder coding or architecture work should use a larger model (local or cloud).
+**Problem.** Light chat should stay cheap; hard work should use a stronger model (local or cloud).
 
-**Benefit.** One public `assistant` name; a classifier picks a backend per conversation content.
+**Benefit.** One public name; a classifier routes by conversation content.
 
 ```conf
 upstream ollama {
@@ -189,7 +193,7 @@ upstream openai {
     apikey = env.OPENAI_API_KEY
 }
 
-model classifier = ollama["qwen2.5:7b"]
+model classifier = ollama["phi3:mini"]
 model junior = ollama["phi3:mini"]
 model senior = ollama["qwen2.5:7b"]
 model architect = openai["gpt-4o"]
@@ -207,18 +211,17 @@ public model assistant = classify(
 
 | Case | What happens |
 | --- | --- |
-| Normal | Classifier receives system prompt + user messages (non-streaming), returns one label; that rule’s model handles the real request. |
+| Normal | Classifier runs once (non-streaming), then the chosen rule model handles the user request. |
 | Classifier errors or unknown label | Fallback `senior` handles the request. |
-| Chosen model fails | No automatic re-classification; invoke fails unless you wrap rules in `priority(...)`. |
-| Streaming | User streaming applies only to the final model invoke, not to classification. |
+| Chosen model fails | Request fails unless you wrap rules in `priority(...)`. |
 
-**Tradeoff.** Classification adds latency equal to one extra completion and can mis-label. Wrong labels send work to the wrong cost or capability tier. The fallback is also a policy choice: here `senior` is local, but `architect` is cloud when the label matches.
+**Tradeoff.** Extra latency from classification; labels can be wrong. On **one GPU**, `phi3:mini` and `qwen2.5:7b` are different local models—classify can force a VRAM swap between the classifier pass and the answer (same class of problem as Recipe 3). This config uses the small model for both classifier and “junior” routes to limit swaps; dev and fallback use `qwen2.5:7b`. For a single-model box, point classifier, junior, senior, and fallback at the same quoted name.
 
 ## Recipe 6 — Keep potentially sensitive data local
 
-**Problem.** Message content should not be sent to cloud APIs when you can avoid it—but you still want a single public model name for clients.
+**Problem.** Conversation text should not reach cloud APIs when avoidable.
 
-**Benefit.** All models that observe conversation text (classifier, rule targets, and fallback) stay on local upstreams for the `assistant-private` route below.
+**Benefit.** Classifier, rules, and fallback are all local for `assistant-private`.
 
 ```conf
 upstream ollama {
@@ -231,11 +234,10 @@ upstream openai {
     apikey = env.OPENAI_API_KEY
 }
 
-model classifier = ollama["qwen2.5:7b"]
+model classifier = ollama["phi3:mini"]
 model junior = ollama["phi3:mini"]
 model senior = ollama["qwen2.5:7b"]
 
-# Local-only route: classifier, rules, and fallback all use ollama upstreams.
 public model assistant-private = classify(
     classifier,
     {
@@ -245,7 +247,6 @@ public model assistant-private = classify(
     senior,
 )
 
-# Stricter pattern: no classifier—cloud is simply not in the expression.
 public model local-only = priority(
     ollama["qwen2.5:7b"],
     ollama["phi3:mini"],
@@ -254,26 +255,18 @@ public model local-only = priority(
 
 | Case | What happens |
 | --- | --- |
-| Normal (`assistant-private`) | Classifier and completion stay on Ollama; cloud is never called. |
-| Classifier fails (`assistant-private`) | Fallback `senior` is still local. |
-| `local-only` | Only local models; if both fail, the request errors with no cloud leakage. |
-| Streaming | Same pinning rules; sensitive content is not sent to cloud after 2xx from a local backend. |
+| `assistant-private` | No cloud upstream in the route; fallback is local. |
+| `local-only` | No classifier; no cloud in the expression. |
 
-**Honest limits (not a security guarantee).**
+**Not a security guarantee.** Misclassification can still send content to a heavier local model. A cloud fallback on `classify` would send full messages to cloud when classification fails—avoid that on private routes. Clients must call the local public names, not a cloud-capable route. Logs on the lmux host still see traffic.
 
-- **Misclassification** can still send content to a more capable local model than you intended; it does not by itself send data to cloud if every candidate is local.
-- **A cloud fallback on classify** would send the full user messages to cloud when classification fails. The `assistant-private` config above avoids that by using a local fallback. If you reuse Recipe 5’s fallback to a cloud model, a classifier outage leaks content to cloud.
-- **Recipe 1–3 style configs** send the full conversation to whichever backend answers, including cloud.
-- **Operators and logs** can still see traffic on the lmux host. This recipe only addresses routing to upstream APIs.
-- **Clients** must call `assistant-private` or `local-only`, not a route that includes cloud.
+Expose a separate cloud-only public name if some clients need it.
 
-For minimum surprise, expose a separate public name for cloud (`assistant-cloud`) and keep sensitive clients on `assistant-private` or `local-only`.
+## Failover and streaming (all recipes)
 
-## Optional building blocks (from the old examples list)
+- **Before a backend wins:** HTTP error status, connection failure, or timeout on an attempt lets `priority`, `random`, or `loaded` try the next option. `healthy` skips backends marked down. `classify` can use a fallback when routing fails—before the main completion starts.
+- **After HTTP success:** That backend owns the response. Streaming is forwarded to the client; there is no mid-stream failover—drops produce a partial stream, not a retry on the next backend.
+- **`race`:** Winner is chosen after the first response bytes arrive; losers are cancelled. See [functions.md](functions.md).
+- **`classify`:** Classification is always a separate non-streaming call, then the selected model handles the user request (streaming applies only to that second step).
 
-These patterns are not separate “recipes” but combine well with the above:
-
-- **`healthy(model, interval)`** — Skip backends that fail periodic pings or retryable invoke errors until the next successful ping. Wrap local models before cloud in `priority`. First health state is updated on startup ping; see [functions.md](functions.md).
-- **`race(...)`** — Lowest latency local when you accept hitting every racer with the same prompt until the first byte returns.
-
-Config snippets for compose and health-wrapped local priority live in [examples/](examples/).
+Optional: `extras-healthy-priority.conf` in [examples/](examples/) shows `healthy` without the full recipe narrative.

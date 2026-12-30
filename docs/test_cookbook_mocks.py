@@ -45,6 +45,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         path = urlparse(self.path).path
+        if self.state.mode == "ping-down" and (
+            path.startswith("/v1/models/") or path.startswith("/models/")
+        ):
+            reply_json(self, 503, {"error": "unhealthy"})
+            return
         if path == "/mock/stats":
             reply_json(
                 self,
@@ -160,7 +165,7 @@ def main() -> None:
     parser.add_argument(
         "--mode",
         default="ok",
-        choices=["ok", "fail", "classifier-dev", "classifier-fail", "stream"],
+        choices=["ok", "fail", "ping-down", "classifier-dev", "classifier-fail", "stream"],
     )
     parser.add_argument(
         "--loaded-model",

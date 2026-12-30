@@ -5,6 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LMUX="${LMUX:-/tmp/lmux}"
 MOCK="${ROOT}/docs/test_cookbook_mocks.py"
+BLACKHOLE_IP="${BLACKHOLE_IP:-192.0.2.3}"
 
 if [[ ! -x "$LMUX" ]]; then
   LMUX="${ROOT}/lmux"
@@ -20,6 +21,23 @@ cd "$ROOT"
 mock_stats() {
   local port="$1"
   curl -sf "http://127.0.0.1:${port}/mock/stats"
+}
+
+chat_elapsed_secs() {
+  local model="$1"
+  python3 - <<PY
+import json, time, urllib.request
+model = ${model@Q}
+t0 = time.monotonic()
+req = urllib.request.Request(
+    "http://127.0.0.1:19991/v1/chat/completions",
+    data=json.dumps({"model": model, "messages": [{"role": "user", "content": "hello"}]}).encode(),
+    headers={"Content-Type": "application/json"},
+)
+with urllib.request.urlopen(req, timeout=120) as res:
+    res.read()
+print(f"{time.monotonic() - t0:.3f}")
+PY
 }
 
 echo "==> lmux validate (docs/examples/*.conf)"
@@ -63,7 +81,7 @@ run_lmux() {
   local conf="$1"
   OPENAI_API_KEY=mock "$LMUX" serve --config "$conf" --addr :19991 --metrics-addr :19992 >/dev/null 2>&1 &
   local srv=$!
-  sleep 0.4
+  sleep 0.5
   if ! kill -0 "$srv" 2>/dev/null; then
     echo "lmux failed to start for $conf" >&2
     exit 1
@@ -91,7 +109,7 @@ scenario() {
 }
 
 scenario
-echo "==> recipe 1: local fail -> cloud"
+echo "==> recipe 1: unhealthy local skipped -> cloud (invoke error)"
 CONF="$TMP/recipe1.conf"
 start_mock 18001 ollama fail
 start_mock 18002 openai ok
@@ -105,26 +123,76 @@ upstream openai {
     apikey = env.OPENAI_API_KEY
 }
 public model assistant = priority(
-    ollama["qwen2.5:7b"],
+    healthy(ollama["qwen2.5:7b"], 10s),
     openai["gpt-4o-mini"],
 )
 EOF
 SRV=$(run_lmux "$CONF")
+sleep 1.2
 BODY=$(chat assistant)
 stop_lmux "$SRV"
 assert_content "$BODY" "ok-from-openai"
 
-echo "==> recipe 1: local ok"
+echo "==> recipe 1: local healthy -> local answers"
 scenario
 start_mock 18001 ollama ok
 start_mock 18002 openai ok
 SRV=$(run_lmux "$CONF")
+sleep 1.2
 BODY=$(chat assistant)
 stop_lmux "$SRV"
 assert_content "$BODY" "ok-from-ollama"
 
 scenario
-echo "==> recipe 2: GPU fail -> other GPU"
+echo "==> recipe 1: unreachable local + healthy (fast cloud fallback)"
+start_mock 18002 openai ok
+cat >"$CONF" <<EOF
+upstream ollama {
+    baseurl = "http://${BLACKHOLE_IP}:11434/v1"
+    apikey = ""
+}
+upstream openai {
+    baseurl = "http://127.0.0.1:18002/v1"
+    apikey = env.OPENAI_API_KEY
+}
+public model assistant = priority(
+    healthy(ollama["qwen2.5:7b"], 10s),
+    openai["gpt-4o-mini"],
+)
+EOF
+SRV=$(run_lmux "$CONF")
+ELAPSED=$(chat_elapsed_secs assistant)
+stop_lmux "$SRV"
+echo "  chat elapsed with healthy + blackhole local: ${ELAPSED}s"
+python3 - <<PY
+elapsed = float("${ELAPSED}")
+if elapsed > 5.0:
+    raise SystemExit(f"expected healthy skip to cloud in under 5s, got {elapsed}s")
+PY
+if [[ "${RUN_SLOW_TIMING:-}" == "1" ]]; then
+  echo "==> recipe 1: unreachable local without healthy (slow dial timeout)"
+  cat >"$CONF" <<EOF
+upstream ollama {
+    baseurl = "http://${BLACKHOLE_IP}:11434/v1"
+    apikey = ""
+}
+upstream openai {
+    baseurl = "http://127.0.0.1:18002/v1"
+    apikey = env.OPENAI_API_KEY
+}
+public model assistant = priority(
+    ollama["qwen2.5:7b"],
+    openai["gpt-4o-mini"],
+)
+EOF
+  SRV=$(run_lmux "$CONF")
+  SLOW=$(chat_elapsed_secs assistant)
+  stop_lmux "$SRV"
+  echo "  chat elapsed without healthy: ${SLOW}s"
+fi
+
+scenario
+echo "==> recipe 2: one GPU invoke fail -> other GPU"
 CONF="$TMP/recipe2.conf"
 start_mock 18011 gpu-nvidia fail
 start_mock 18012 gpu-amd ok
@@ -144,16 +212,49 @@ upstream openai {
 }
 public model assistant = priority(
     random(
-        gpu-nvidia["qwen2.5:7b"],
-        gpu-amd["qwen2.5:7b"],
+        healthy(gpu-nvidia["qwen2.5:7b"], 10s),
+        healthy(gpu-amd["qwen2.5:7b"], 10s),
     ),
     openai["gpt-4o-mini"],
 )
 EOF
 SRV=$(run_lmux "$CONF")
+sleep 1.2
 BODY=$(chat assistant)
 stop_lmux "$SRV"
 assert_content "$BODY" "ok-from-gpu-amd"
+
+scenario
+echo "==> recipe 2: unreachable GPU skipped via healthy"
+start_mock 18012 gpu-amd ok
+start_mock 18013 openai ok
+cat >"$CONF" <<EOF
+upstream gpu-nvidia {
+    baseurl = "http://${BLACKHOLE_IP}:11434/v1"
+    apikey = ""
+}
+upstream gpu-amd {
+    baseurl = "http://127.0.0.1:18012/v1"
+    apikey = ""
+}
+upstream openai {
+    baseurl = "http://127.0.0.1:18013/v1"
+    apikey = env.OPENAI_API_KEY
+}
+public model assistant = priority(
+    random(
+        healthy(gpu-nvidia["qwen2.5:7b"], 10s),
+        healthy(gpu-amd["qwen2.5:7b"], 10s),
+    ),
+    openai["gpt-4o-mini"],
+)
+EOF
+SRV=$(run_lmux "$CONF")
+sleep 1.2
+ELAPSED=$(chat_elapsed_secs assistant)
+stop_lmux "$SRV"
+echo "  chat elapsed (one blackhole GPU): ${ELAPSED}s"
+python3 -c "e=float('${ELAPSED}'); assert e<5.0, e"
 
 scenario
 echo "==> recipe 3: loaded on nvidia"
@@ -179,6 +280,10 @@ public model assistant = priority(
         gpu-nvidia["qwen2.5:7b"],
         gpu-amd["qwen2.5:7b"],
     ),
+    random(
+        gpu-nvidia["qwen2.5:7b"],
+        gpu-amd["qwen2.5:7b"],
+    ),
     openai["gpt-4o-mini"],
 )
 EOF
@@ -187,11 +292,46 @@ BODY=$(chat assistant)
 stop_lmux "$SRV"
 assert_content "$BODY" "ok-from-gpu-nvidia"
 
-echo "==> recipe 3: nothing loaded -> cloud"
+echo "==> recipe 3: nothing loaded -> local cold path (not cloud)"
 scenario
 start_mock 18021 gpu-nvidia ok
 start_mock 18022 gpu-amd ok
 start_mock 18023 openai ok
+SRV=$(run_lmux "$CONF")
+BODY=$(chat assistant)
+stop_lmux "$SRV"
+if echo "$BODY" | grep -q "ok-from-openai"; then
+  echo "expected local GPU, got cloud: $BODY" >&2
+  exit 1
+fi
+assert_content "$BODY" "ok-from-gpu"
+
+echo "==> recipe 3: cloud-when-cold variant -> cloud if unloaded"
+scenario
+start_mock 18021 gpu-nvidia ok
+start_mock 18022 gpu-amd ok
+start_mock 18023 openai ok
+cat >"$CONF" <<EOF
+upstream gpu-nvidia {
+    baseurl = "http://127.0.0.1:18021/v1"
+    apikey = ""
+}
+upstream gpu-amd {
+    baseurl = "http://127.0.0.1:18022/v1"
+    apikey = ""
+}
+upstream openai {
+    baseurl = "http://127.0.0.1:18023/v1"
+    apikey = env.OPENAI_API_KEY
+}
+public model assistant = priority(
+    loaded(
+        gpu-nvidia["qwen2.5:7b"],
+        gpu-amd["qwen2.5:7b"],
+    ),
+    openai["gpt-4o-mini"],
+)
+EOF
 SRV=$(run_lmux "$CONF")
 BODY=$(chat assistant)
 stop_lmux "$SRV"
@@ -219,11 +359,12 @@ model local-chat = override(
     },
 )
 public model assistant = priority(
-    local-chat,
+    healthy(local-chat, 10s),
     openai["gpt-4o-mini"],
 )
 EOF
 SRV=$(run_lmux "$CONF")
+sleep 1.2
 BODY=$(chat assistant)
 stop_lmux "$SRV"
 assert_content "$BODY" "ok-from-ollama"
@@ -331,8 +472,8 @@ if [[ "$CLOUD_CHAT" != "0" ]]; then
   exit 1
 fi
 
-echo "==> recipe 1: streaming response proxied from local"
 scenario
+echo "==> recipe 1: streaming via healthy local"
 start_mock 18061 ollama stream
 start_mock 18062 openai ok
 cat >"$CONF" <<EOF
@@ -345,11 +486,12 @@ upstream openai {
     apikey = env.OPENAI_API_KEY
 }
 public model assistant = priority(
-    ollama["qwen2.5:7b"],
+    healthy(ollama["qwen2.5:7b"], 10s),
     openai["gpt-4o-mini"],
 )
 EOF
 SRV=$(run_lmux "$CONF")
+sleep 1.2
 STREAM=$(curl -sf "http://127.0.0.1:19991/v1/chat/completions" \
   -H 'Content-Type: application/json' \
   -d '{"model":"assistant","messages":[{"role":"user","content":"hello"}],"stream":true}')
