@@ -31,7 +31,7 @@ upstream openai {
 
 `apikey` is optional. When set, lmux sends `Authorization: Bearer …` on upstream requests. Use `env.NAME` to read secrets from the environment.
 
-Refer to a model on an upstream with `upstream["model-name"]`. Quote the model name when it contains characters such as `.` or `:`.
+Refer to a model on an upstream with `upstream["model-name"]`. The model name must be a quoted string (for example `ollama["qwen2.5:7b"]`, not `ollama[qwen2.5:7b]`).
 
 ## Models
 

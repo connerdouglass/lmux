@@ -3,6 +3,7 @@ package dsl
 import (
 	"io"
 	"os"
+	"strings"
 
 	"github.com/alecthomas/participle/v2"
 	"github.com/alecthomas/participle/v2/lexer"
@@ -27,14 +28,24 @@ var parser = participle.MustBuild[Config](
 )
 
 func ParseConfig(reader io.Reader) (*Config, error) {
-	return parser.Parse("", reader)
-}
-
-func ParseConfigFile(path string) (*Config, error) {
-	file, err := os.Open(path)
+	source, err := io.ReadAll(reader)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = file.Close() }()
-	return parser.Parse(path, file)
+	return ParseConfigSource("", string(source))
+}
+
+func ParseConfigFile(path string) (*Config, error) {
+	source, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfigSource(path, string(source))
+}
+
+func ParseConfigSource(filename, source string) (*Config, error) {
+	if err := validateUpstreamModelQuotes(filename, source); err != nil {
+		return nil, err
+	}
+	return parser.Parse(filename, strings.NewReader(source))
 }

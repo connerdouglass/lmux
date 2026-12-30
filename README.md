@@ -48,7 +48,7 @@ public model assistant = priority(
 )
 ```
 
-Use a model name you have pulled in Ollama (`ollama pull qwen2.5:7b`).
+Use a model name you have pulled in Ollama (`ollama pull qwen2.5:7b`). Upstream model references must use a quoted name (for example `ollama["qwen2.5:7b"]`, not `ollama[qwen2.5:7b]`).
 
 **2. Validate the published image:**
 
