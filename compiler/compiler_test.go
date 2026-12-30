@@ -25,6 +25,8 @@ func (m *stubModel) Startup(context.Context) error { return nil }
 
 func (m *stubModel) Ping(context.Context) (bool, error) { return true, nil }
 
+func (m *stubModel) Loaded(context.Context) (bool, error) { return true, nil }
+
 func (m *stubModel) Invoke(*http.Request) (*http.Response, error) {
 	m.invoked = true
 	return &http.Response{
@@ -751,6 +753,28 @@ func TestOverrideCompilationErrors(t *testing.T) {
 				)
 			}
 		})
+	}
+}
+
+func TestCompileLoaded(t *testing.T) {
+	config := parseSource(t, `
+		upstream ollama {
+			baseurl = "http://localhost:11434"
+		}
+
+		public model local = loaded(
+			ollama["qwen3.5"],
+			ollama["llama3"],
+		)
+	`)
+
+	program, err := newTestCompiler(t).Compile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, exists := program.PublicModels["local"]; !exists {
+		t.Fatal("expected loaded model to compile")
 	}
 }
 

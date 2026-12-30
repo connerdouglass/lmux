@@ -59,6 +59,21 @@ func (m *dynamicModel) Ping(ctx context.Context) (bool, error) {
 	return false, nil
 }
 
+func (m *dynamicModel) Loaded(ctx context.Context) (bool, error) {
+	if len(m.candidates) == 0 {
+		return false, nil
+	}
+
+	for _, candidate := range m.candidates {
+		loaded, err := candidate.Loaded(ctx)
+		if err == nil && loaded {
+			return true, nil
+		}
+	}
+
+	return false, nil
+}
+
 func materializeModel(value Value) (Value, error) {
 	if value == nil {
 		return nil, fmt.Errorf("missing model expression")

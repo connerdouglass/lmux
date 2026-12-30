@@ -106,3 +106,7 @@ func (hm *healthyModel) Ping(ctx context.Context) (bool, error) {
 	defer hm.healthyMut.RUnlock()
 	return hm.healthy, nil
 }
+
+func (hm *healthyModel) Loaded(ctx context.Context) (bool, error) {
+	return hm.model.Loaded(ctx)
+}

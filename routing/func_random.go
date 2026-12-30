@@ -73,3 +73,7 @@ func (rm *randomModel) Invoke(req *http.Request) (*http.Response, error) {
 func (rm *randomModel) Ping(ctx context.Context) (bool, error) {
 	return pingAny(ctx, rm.models)
 }
+
+func (rm *randomModel) Loaded(ctx context.Context) (bool, error) {
+	return loadedAny(ctx, rm.models)
+}

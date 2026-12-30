@@ -43,6 +43,10 @@ func (om *overrideModel) Ping(ctx context.Context) (bool, error) {
 	return om.model.Ping(ctx)
 }
 
+func (om *overrideModel) Loaded(ctx context.Context) (bool, error) {
+	return om.model.Loaded(ctx)
+}
+
 func overrideRequest(
 	req *http.Request,
 	overrides map[string]any,

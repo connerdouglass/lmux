@@ -25,6 +25,8 @@ func (m *delayedTokenModel) Startup(context.Context) error { return nil }
 
 func (m *delayedTokenModel) Ping(context.Context) (bool, error) { return true, nil }
 
+func (m *delayedTokenModel) Loaded(context.Context) (bool, error) { return true, nil }
+
 func (m *delayedTokenModel) Invoke(req *http.Request) (*http.Response, error) {
 	m.invokeOnce.Do(func() { m.invoked = true })
 

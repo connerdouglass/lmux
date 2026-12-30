@@ -11,6 +11,7 @@ var (
 	ErrConcurrencyLimit = errors.New("model concurrency limit reached")
 	ErrNoModels         = errors.New("no models configured")
 	ErrInvalidResponse  = errors.New("invalid model response")
+	ErrNotLoaded        = errors.New("no loaded models")
 )
 
 type UpstreamError struct {

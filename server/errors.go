@@ -117,7 +117,8 @@ func classifyFailure(err error) failureKind {
 		return failureInternal
 
 	case errors.Is(err, routing.ErrUnhealthy),
-		errors.Is(err, routing.ErrConcurrencyLimit):
+		errors.Is(err, routing.ErrConcurrencyLimit),
+		errors.Is(err, routing.ErrNotLoaded):
 		return failureUnavailable
 
 	case errors.Is(err, context.DeadlineExceeded):

@@ -60,3 +60,7 @@ func (pm *priorityModel) Invoke(req *http.Request) (*http.Response, error) {
 func (pm *priorityModel) Ping(ctx context.Context) (bool, error) {
 	return pingAny(ctx, pm.models)
 }
+
+func (pm *priorityModel) Loaded(ctx context.Context) (bool, error) {
+	return loadedAny(ctx, pm.models)
+}

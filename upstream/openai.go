@@ -2,6 +2,7 @@ package upstream
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -49,6 +50,79 @@ func (m *openaiModel) Label() string {
 
 func (m *openaiModel) Startup(rootCtx context.Context) error {
 	return nil
+}
+
+func (m *openaiModel) Loaded(ctx context.Context) (bool, error) {
+	logger := logging.FromContext(ctx).With(
+		"upstream", m.upstream.Name,
+		"upstream_model", m.modelName,
+	)
+
+	psURL, err := ollamaProcessURL(m.upstream.BaseURL)
+	if err != nil {
+		return false, fmt.Errorf("build ollama process url: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, psURL, nil)
+	if err != nil {
+		return false, fmt.Errorf("create request: %w", err)
+	}
+	if m.upstream.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+m.upstream.APIKey)
+	}
+
+	res, err := m.client.Do(req)
+	if err != nil {
+		logger.Debug("loaded check failed", "error", err)
+		return false, fmt.Errorf("send request: %w", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+
+	// Cloud providers and other non-Ollama upstreams do not expose
+	// /api/ps. Treat those models as always loaded.
+	if res.StatusCode == http.StatusNotFound {
+		logger.Debug("upstream has no process list; treating model as loaded")
+		return true, nil
+	}
+
+	if res.StatusCode != http.StatusOK {
+		return false, fmt.Errorf("ollama process list returned HTTP %d", res.StatusCode)
+	}
+
+	var payload struct {
+		Models []struct {
+			Name  string `json:"name"`
+			Model string `json:"model"`
+		} `json:"models"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&payload); err != nil {
+		return false, fmt.Errorf("decode ollama process list: %w", err)
+	}
+
+	for _, model := range payload.Models {
+		if model.Name == m.modelName || model.Model == m.modelName {
+			logger.Debug("model is loaded")
+			return true, nil
+		}
+	}
+
+	logger.Debug("model is not loaded")
+	return false, nil
+}
+
+func ollamaProcessURL(baseURL string) (string, error) {
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return "", err
+	}
+
+	path := strings.TrimRight(u.Path, "/")
+	path = strings.TrimSuffix(path, "/v1")
+	u.Path = strings.TrimRight(path, "/") + "/api/ps"
+	u.RawPath = ""
+	u.RawQuery = ""
+	u.Fragment = ""
+	return u.String(), nil
 }
 
 func (m *openaiModel) Ping(ctx context.Context) (bool, error) {

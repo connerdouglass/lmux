@@ -26,6 +26,12 @@ func RegisterBuiltins(registry *Registry) error {
 			routing.Race,
 		),
 
+		modelCombinator(
+			"loaded",
+			"Choose the first model that is already loaded in memory.",
+			routing.Loaded,
+		),
+
 		{
 			Name:        "if",
 			Description: "Conditionally choose a value.",

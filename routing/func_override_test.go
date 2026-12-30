@@ -20,6 +20,8 @@ func (m *captureModel) Startup(context.Context) error { return nil }
 
 func (m *captureModel) Ping(context.Context) (bool, error) { return true, nil }
 
+func (m *captureModel) Loaded(context.Context) (bool, error) { return true, nil }
+
 func (m *captureModel) Invoke(req *http.Request) (*http.Response, error) {
 	body, err := io.ReadAll(req.Body)
 	if err != nil {

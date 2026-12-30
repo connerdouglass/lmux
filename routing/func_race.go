@@ -140,6 +140,10 @@ func (rm *raceModel) Ping(ctx context.Context) (bool, error) {
 	return pingAny(ctx, rm.models)
 }
 
+func (rm *raceModel) Loaded(ctx context.Context) (bool, error) {
+	return loadedAny(ctx, rm.models)
+}
+
 type cancelReadCloser struct {
 	io.ReadCloser
 	cancel context.CancelFunc

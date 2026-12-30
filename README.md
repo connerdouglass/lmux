@@ -120,12 +120,15 @@ Keys must be quoted strings. Values can be any expression, including nested maps
 | `priority(models...)` | Tries models in the order written. The first successful response wins. |
 | `random(models...)` | Shuffles the models, then tries them in that order. |
 | `race(models...)` | Invokes every model at once. The first model to return response tokens wins, and the others are cancelled. |
+| `loaded(models...)` | Returns the first model that is already loaded in memory on its upstream. |
 | `healthy(model, interval)` | Periodically pings `model` and treats it as unavailable while the last check failed. |
 | `if(condition, then, else)` | Returns `then` when `condition` is true, otherwise `else`. Both branches must have the same type. |
 | `override(model, values)` | Sends `model` a request whose JSON payload has the keys in `values` replaced or added. |
 | `match(key, cases)` | Returns the value in `cases` whose key equals `key`. Every case must have the same type. |
 
-`priority`, `random`, and `race` require at least one model. `healthy` takes a model and a duration such as `500ms`, `10s`, `1m`, or `1h`. `if` takes a boolean and two values of the same type; that type is also the type of the result. Boolean literals are `true` and `false`. `override` takes a model and a map of request fields. Map values may be strings, numbers, booleans, or nested maps. `request.endpoint` is the current request path, such as `/v1/chat/completions`. Expressions that do not depend on the request are resolved when the config is loaded.
+`priority`, `random`, `race`, and `loaded` require at least one model. `healthy` takes a model and a duration such as `500ms`, `10s`, `1m`, or `1h`. `if` takes a boolean and two values of the same type; that type is also the type of the result. Boolean literals are `true` and `false`. `override` takes a model and a map of request fields. Map values may be strings, numbers, booleans, or nested maps. `request.endpoint` is the current request path, such as `/v1/chat/completions`. Expressions that do not depend on the request are resolved when the config is loaded.
+
+`loaded` asks an Ollama upstream for its running models with `GET /api/ps`, trimming a trailing `/v1` from `baseurl` first. If that endpoint returns `404`, the model is treated as loaded so cloud providers stay eligible.
 
 When a candidate fails, the combinator moves on to the next option. A request fails only after every candidate has failed.
 
@@ -161,6 +164,18 @@ public model junior-engineer = priority(
         gpu-amd["qwen3.5"],
     ),
     laptop["qwen3.5"],
+    openai["gpt-6-luna"],
+)
+```
+
+Prefer a local model only when it is already loaded, otherwise fall through:
+
+```conf
+public model assistant = priority(
+    loaded(
+        gpu-nvidia["qwen3.5"],
+        gpu-amd["qwen3.5"],
+    ),
     openai["gpt-6-luna"],
 )
 ```

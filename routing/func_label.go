@@ -32,3 +32,7 @@ func (hm *labelModel) Invoke(req *http.Request) (*http.Response, error) {
 func (hm *labelModel) Ping(ctx context.Context) (bool, error) {
 	return hm.model.Ping(ctx)
 }
+
+func (hm *labelModel) Loaded(ctx context.Context) (bool, error) {
+	return hm.model.Loaded(ctx)
+}

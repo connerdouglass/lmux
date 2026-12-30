@@ -10,4 +10,5 @@ type Model interface {
 	Startup(rootCtx context.Context) error
 	Invoke(req *http.Request) (*http.Response, error)
 	Ping(ctx context.Context) (bool, error)
+	Loaded(ctx context.Context) (bool, error)
 }
