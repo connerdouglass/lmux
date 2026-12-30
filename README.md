@@ -253,3 +253,7 @@ docker run --rm -p 9991:9991 \
 lmux uses the `model` field in the incoming JSON body to choose a public model. Before forwarding the request, it rewrites that field to the upstream model name, drops hop-by-hop headers, and replaces the caller's `Authorization` and `Cookie` headers with the upstream API key. `override` can replace or add other JSON fields on the request sent to a specific backend.
 
 If the requested public model does not exist, the API returns `404`. If every candidate fails, lmux returns an OpenAI-style error whose status reflects the failures, such as `429` when every backend was rate limited or `503` when none were available.
+
+## License
+
+lmux is licensed under the [Apache License, Version 2.0](LICENSE).
