@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/connerdouglass/lmux/routing"
 )
@@ -340,8 +341,15 @@ func matchReturnType(args []Value) (Type, error) {
 		return TypeInvalid, err
 	}
 
+	keys := make([]string, 0, len(cases))
+	for key := range cases {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+
 	var result Type
-	for key, value := range cases {
+	for _, key := range keys {
+		value := cases[key]
 		if value == nil {
 			return TypeInvalid, fmt.Errorf("case %q is nil", key)
 		}
