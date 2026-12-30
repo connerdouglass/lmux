@@ -152,7 +152,7 @@ func (c *compilation) compileUpstream(name string) error {
 
 		seen[field.Name] = true
 
-		value, err := c.compileStringExpression(field.Value)
+		value, err := c.compileStartupString(field.Value)
 		if err != nil {
 			return fmt.Errorf(
 				"upstream %q, field %q: %w",
@@ -214,25 +214,24 @@ func validateBaseURL(raw string) error {
 	return nil
 }
 
-func (c *compilation) compileStringExpression(
+func (c *compilation) compileStartupString(
 	expr *dsl.Expression,
 ) (string, error) {
-	if expr == nil {
-		return "", fmt.Errorf("missing expression")
+	value, err := c.compileExpression(expr)
+	if err != nil {
+		return "", err
 	}
 
-	switch {
-	case expr.String != nil:
-		return *expr.String, nil
-
-	case expr.Env != nil:
-		return c.resolveEnv(expr.Env.Name)
-
-	default:
-		return "", fmt.Errorf(
-			"expected string or environment variable",
-		)
+	if !IsStatic(value) {
+		return "", fmt.Errorf("expected a compile-time string")
 	}
+
+	resolved, err := Eval(StartupContext(), value)
+	if err != nil {
+		return "", err
+	}
+
+	return AsString(resolved)
 }
 
 func (c *compilation) resolveEnv(name string) (string, error) {
@@ -278,7 +277,12 @@ func (c *compilation) resolveModel(name string) (routing.Model, error) {
 		return nil, fmt.Errorf("model %q: %w", name, err)
 	}
 
-	model, err := AsModel(value)
+	modelValue, err := materializeModel(value)
+	if err != nil {
+		return nil, fmt.Errorf("model %q: %w", name, err)
+	}
+
+	model, err := AsModel(modelValue)
 	if err != nil {
 		return nil, fmt.Errorf("model %q: %w", name, err)
 	}
@@ -317,6 +321,21 @@ func (c *compilation) circularDependency(name string) error {
 func (c *compilation) compileExpression(
 	expr *dsl.Expression,
 ) (Value, error) {
+	value, err := c.compileExpressionValue(expr)
+	if err != nil {
+		return nil, err
+	}
+
+	if value.Type() == TypeModel {
+		return materializeModel(value)
+	}
+
+	return value, nil
+}
+
+func (c *compilation) compileExpressionValue(
+	expr *dsl.Expression,
+) (Value, error) {
 	if expr == nil {
 		return nil, fmt.Errorf("missing expression")
 	}
@@ -347,6 +366,9 @@ func (c *compilation) compileExpression(
 
 		return StringValue(value), nil
 
+	case expr.Request != nil:
+		return compileRequestField(expr.Request.Field)
+
 	case expr.Duration != nil:
 		duration, err := time.ParseDuration(*expr.Duration)
 		if err != nil {
@@ -369,6 +391,15 @@ func (c *compilation) compileExpression(
 
 	default:
 		return nil, fmt.Errorf("invalid expression")
+	}
+}
+
+func compileRequestField(name string) (Value, error) {
+	switch name {
+	case "endpoint":
+		return requestField{name: name}, nil
+	default:
+		return nil, fmt.Errorf("unknown request field %q", name)
 	}
 }
 

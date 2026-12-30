@@ -72,6 +72,8 @@ func (t Type) String() string {
 
 type Value interface {
 	Type() Type
+	IsStatic() bool
+	Eval(ctx *EvalContext) (Value, error)
 }
 
 type ModelValue struct {
@@ -80,25 +82,66 @@ type ModelValue struct {
 
 func (ModelValue) Type() Type { return TypeModel }
 
+func (ModelValue) IsStatic() bool { return true }
+
+func (v ModelValue) Eval(*EvalContext) (Value, error) { return v, nil }
+
 type StringValue string
 
 func (StringValue) Type() Type { return TypeString }
+
+func (StringValue) IsStatic() bool { return true }
+
+func (v StringValue) Eval(*EvalContext) (Value, error) { return v, nil }
 
 type NumberValue float64
 
 func (NumberValue) Type() Type { return TypeNumber }
 
+func (NumberValue) IsStatic() bool { return true }
+
+func (v NumberValue) Eval(*EvalContext) (Value, error) { return v, nil }
+
 type DurationValue time.Duration
 
 func (DurationValue) Type() Type { return TypeDuration }
+
+func (DurationValue) IsStatic() bool { return true }
+
+func (v DurationValue) Eval(*EvalContext) (Value, error) { return v, nil }
 
 type BoolValue bool
 
 func (BoolValue) Type() Type { return TypeBool }
 
+func (BoolValue) IsStatic() bool { return true }
+
+func (v BoolValue) Eval(*EvalContext) (Value, error) { return v, nil }
+
 type MapValue map[string]Value
 
 func (MapValue) Type() Type { return TypeMap }
+
+func (m MapValue) IsStatic() bool {
+	for _, value := range m {
+		if !IsStatic(value) {
+			return false
+		}
+	}
+	return true
+}
+
+func (m MapValue) Eval(ctx *EvalContext) (Value, error) {
+	evaluated := make(MapValue, len(m))
+	for key, value := range m {
+		resolved, err := Eval(ctx, value)
+		if err != nil {
+			return nil, fmt.Errorf("map key %q: %w", key, err)
+		}
+		evaluated[key] = resolved
+	}
+	return evaluated, nil
+}
 
 func AsModel(v Value) (routing.Model, error) {
 	if model, ok := v.(ModelValue); ok {

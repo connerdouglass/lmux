@@ -116,6 +116,18 @@ func RegisterBuiltins(registry *Registry) error {
 			Returns: TypeModel,
 			Compile: compileOverride,
 		},
+
+		{
+			Name:        "match",
+			Description: "Choose a value from a map using a string key.",
+			Params: []Parameter{
+				{Name: "key", Type: TypeString},
+				{Name: "cases", Type: TypeMap},
+			},
+			ReturnsFrom: matchReturnType,
+			Check:       checkMatch,
+			Compile:     compileMatch,
+		},
 	}
 
 	for _, function := range functions {
@@ -297,6 +309,73 @@ func compileNot(args []Value) (Value, error) {
 	}
 
 	return BoolValue(!condition), nil
+}
+
+func matchReturnType(args []Value) (Type, error) {
+	cases, err := matchCases(args)
+	if err != nil {
+		return TypeInvalid, err
+	}
+
+	var result Type
+	for key, value := range cases {
+		if value == nil {
+			return TypeInvalid, fmt.Errorf("case %q is nil", key)
+		}
+		if result == TypeInvalid {
+			result = value.Type()
+			continue
+		}
+		if value.Type() != result {
+			return TypeInvalid, fmt.Errorf(
+				"case %q: expected %s, got %s",
+				key, result, value.Type(),
+			)
+		}
+	}
+
+	if result == TypeInvalid {
+		return TypeInvalid, fmt.Errorf("match requires at least 1 case")
+	}
+
+	return result, nil
+}
+
+func checkMatch(args []Value) error {
+	_, err := matchReturnType(args)
+	return err
+}
+
+func compileMatch(args []Value) (Value, error) {
+	key, err := AsString(args[0])
+	if err != nil {
+		return nil, err
+	}
+
+	cases, err := matchCases(args)
+	if err != nil {
+		return nil, err
+	}
+
+	value, ok := cases[key]
+	if !ok {
+		return nil, fmt.Errorf("no match for %q", key)
+	}
+
+	return value, nil
+}
+
+func matchCases(args []Value) (MapValue, error) {
+	if len(args) != 2 {
+		return nil, fmt.Errorf("match requires 2 arguments")
+	}
+
+	cases, ok := args[1].(MapValue)
+	if !ok {
+		return nil, fmt.Errorf("expected map, got %s", args[1].Type())
+	}
+
+	return cases, nil
 }
 
 func compileEq(args []Value) (Value, error) {

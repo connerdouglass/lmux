@@ -97,7 +97,7 @@ Expressions can be:
 - an upstream model, such as `ollama["qwen3.5"]`
 - a named model, such as `local`
 - a function call, such as `priority(local, remote)`
-- a string, number, duration, boolean, or environment variable
+- a string, number, duration, boolean, environment variable, or request field
 - a map of string keys to values
 
 ### Maps
@@ -123,8 +123,9 @@ Keys must be quoted strings. Values can be any expression, including nested maps
 | `healthy(model, interval)` | Periodically pings `model` and treats it as unavailable while the last check failed. |
 | `if(condition, then, else)` | Returns `then` when `condition` is true, otherwise `else`. Both branches must have the same type. |
 | `override(model, values)` | Sends `model` a request whose JSON payload has the keys in `values` replaced or added. |
+| `match(key, cases)` | Returns the value in `cases` whose key equals `key`. Every case must have the same type. |
 
-`priority`, `random`, and `race` require at least one model. `healthy` takes a model and a duration such as `500ms`, `10s`, `1m`, or `1h`. `if` takes a boolean and two values of the same type; that type is also the type of the result. Boolean literals are `true` and `false`. `override` takes a model and a map of request fields. Map values may be strings, numbers, booleans, or nested maps.
+`priority`, `random`, and `race` require at least one model. `healthy` takes a model and a duration such as `500ms`, `10s`, `1m`, or `1h`. `if` takes a boolean and two values of the same type; that type is also the type of the result. Boolean literals are `true` and `false`. `override` takes a model and a map of request fields. Map values may be strings, numbers, booleans, or nested maps. `request.endpoint` is the current request path, such as `/v1/chat/completions`. Expressions that do not depend on the request are resolved when the config is loaded.
 
 When a candidate fails, the combinator moves on to the next option. A request fails only after every candidate has failed.
 
@@ -168,6 +169,18 @@ Keep a cached health status for a backend and refresh it every 10 seconds:
 
 ```conf
 public model local = healthy(ollama["qwen3.5"], 10s)
+```
+
+Route by request path:
+
+```conf
+public model routed = match(
+    request.endpoint,
+    {
+        "/v1/responses" => staff-engineer,
+        "/v1/chat/completions" => senior-engineer,
+    },
+)
 ```
 
 Force a lower temperature and token limit on the way upstream:

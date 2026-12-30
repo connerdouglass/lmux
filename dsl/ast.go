@@ -30,6 +30,7 @@ type Expression struct {
 	Call     *FunctionCall `parser:"| @@"`
 	Upstream *UpstreamRef  `parser:"| @@"`
 	Env      *EnvRef       `parser:"| @@"`
+	Request  *RequestRef   `parser:"| @@"`
 	Duration *string       `parser:"| @Duration"`
 	String   *string       `parser:"| @String"`
 	Number   *float64      `parser:"| @Number"`
@@ -58,4 +59,8 @@ type UpstreamRef struct {
 
 type EnvRef struct {
 	Name string `parser:"'env' '.' @Ident"`
+}
+
+type RequestRef struct {
+	Field string `parser:"'request' '.' @Ident"`
 }

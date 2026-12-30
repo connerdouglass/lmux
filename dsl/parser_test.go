@@ -80,6 +80,20 @@ func TestParseBool(t *testing.T) {
 	}
 }
 
+func TestParseRequestField(t *testing.T) {
+	config, err := ParseConfig(strings.NewReader(`
+		model endpoint = request.endpoint
+	`))
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+
+	ref := config.Declarations[0].Model.Expr.Request
+	if ref == nil || ref.Field != "endpoint" {
+		t.Fatal("expected request.endpoint")
+	}
+}
+
 func TestParseMapRejectsUnquotedKeys(t *testing.T) {
 	_, err := ParseConfig(strings.NewReader(`
 		model routes = {

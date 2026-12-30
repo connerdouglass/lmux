@@ -22,6 +22,8 @@ type Function struct {
 	Params      []Parameter
 	Variadic    *VariadicParameter
 	Returns     Type
+	ReturnsFrom func(args []Value) (Type, error)
+	Check       func(args []Value) error
 	Compile     func(args []Value) (Value, error)
 }
 
@@ -40,11 +42,16 @@ func (f Function) Signature() string {
 		))
 	}
 
+	returns := f.Returns.String()
+	if f.ReturnsFrom != nil {
+		returns = "inferred"
+	}
+
 	return fmt.Sprintf(
 		"%s(%s) -> %s",
 		f.Name,
 		strings.Join(params, ", "),
-		f.Returns,
+		returns,
 	)
 }
 
@@ -98,6 +105,17 @@ func (f Function) check(args []Value) (Type, error) {
 		if err := unify(expected, arg.Type(), bindings); err != nil {
 			return TypeInvalid, fmt.Errorf("%s: argument %d: %w", f.Name, i+1, err)
 		}
+	}
+
+	if f.ReturnsFrom != nil {
+		returnType, err := f.ReturnsFrom(args)
+		if err != nil {
+			return TypeInvalid, fmt.Errorf("%s: %w", f.Name, err)
+		}
+		if returnType == TypeInvalid || returnType.IsGeneric() {
+			return TypeInvalid, fmt.Errorf("%s: invalid return type", f.Name)
+		}
+		return returnType, nil
 	}
 
 	returnType, err := resolveType(f.Returns, bindings)
@@ -184,12 +202,14 @@ func (r *Registry) Register(f Function) error {
 		return fmt.Errorf("%s: missing compiler", f.Name)
 	}
 
-	if !validParamType(f.Returns) {
-		return fmt.Errorf("%s: invalid return type", f.Name)
-	}
+	if f.ReturnsFrom == nil {
+		if !validParamType(f.Returns) {
+			return fmt.Errorf("%s: invalid return type", f.Name)
+		}
 
-	if f.Returns.IsGeneric() && !mentionsGeneric(f, f.Returns) {
-		return fmt.Errorf("%s: return type %s is not bound by any parameter", f.Name, f.Returns)
+		if f.Returns.IsGeneric() && !mentionsGeneric(f, f.Returns) {
+			return fmt.Errorf("%s: return type %s is not bound by any parameter", f.Name, f.Returns)
+		}
 	}
 
 	for _, p := range f.Params {
@@ -228,14 +248,33 @@ func (r *Registry) Invoke(name string, args []Value) (Value, error) {
 		return nil, err
 	}
 
-	result, err := f.Compile(args)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
+	if f.Check != nil {
+		if err := f.Check(args); err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
 	}
 
-	if result == nil || result.Type() != returnType {
-		return nil, fmt.Errorf("%s: compiler returned invalid value; expected %s", name, returnType)
+	if AllStatic(args) {
+		concrete, err := EvalAll(StartupContext(), args)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+
+		result, err := f.Compile(concrete)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+
+		if result == nil || result.Type() != returnType {
+			return nil, fmt.Errorf("%s: compiler returned invalid value; expected %s", name, returnType)
+		}
+
+		return result, nil
 	}
 
-	return result, nil
+	return deferredCall{
+		function: f,
+		args:     args,
+		typ:      returnType,
+	}, nil
 }

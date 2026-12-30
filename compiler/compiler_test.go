@@ -1,6 +1,9 @@
 package compiler
 
 import (
+	"context"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -8,14 +11,27 @@ import (
 	"github.com/connerdouglass/lmux/routing"
 )
 
-// Embedding the interface lets us construct a test model
-// without depending on its eventual invocation signature.
-// These tests never invoke inference.
 type stubModel struct {
 	routing.Model
 
 	upstream string
 	name     string
+	invoked  bool
+}
+
+func (m *stubModel) Label() string { return m.name }
+
+func (m *stubModel) Startup(context.Context) error { return nil }
+
+func (m *stubModel) Ping(context.Context) (bool, error) { return true, nil }
+
+func (m *stubModel) Invoke(*http.Request) (*http.Response, error) {
+	m.invoked = true
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     make(http.Header),
+		Body:       io.NopCloser(strings.NewReader(`{}`)),
+	}, nil
 }
 
 func parseSource(t *testing.T, source string) *dsl.Config {
@@ -715,6 +731,215 @@ func TestOverrideCompilationErrors(t *testing.T) {
 				})
 			`,
 			want: "cannot use model in a request override",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			config := parseSource(t, test.source)
+
+			_, err := newTestCompiler(t).Compile(config)
+
+			if err == nil {
+				t.Fatal("expected compilation error")
+			}
+
+			if !strings.Contains(err.Error(), test.want) {
+				t.Fatalf(
+					"expected error containing %q, got %q",
+					test.want, err.Error(),
+				)
+			}
+		})
+	}
+}
+
+func TestStaticMatchFold(t *testing.T) {
+	config := parseSource(t, `
+		upstream ollama {
+			baseurl = "http://localhost:11434"
+		}
+
+		model chat = ollama["chat"]
+		model responses = ollama["responses"]
+
+		public model routed = match("/v1/chat/completions", {
+			"/v1/chat/completions" => chat,
+			"/v1/responses" => responses,
+		})
+	`)
+
+	program, err := newTestCompiler(t).Compile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if program.Models["routed"] != program.Models["chat"] {
+		t.Fatal("static match must fold to the selected model")
+	}
+}
+
+func TestDynamicMatchSelectsModel(t *testing.T) {
+	models := map[string]*stubModel{}
+
+	compiler, err := New(Options{
+		UpstreamFactory: func(
+			upstream UpstreamConfig,
+			name string,
+		) (routing.Model, error) {
+			model := &stubModel{
+				upstream: upstream.Name,
+				name:     name,
+			}
+			models[name] = model
+			return model, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	config := parseSource(t, `
+		upstream ollama {
+			baseurl = "http://localhost:11434"
+		}
+
+		public model routed = match(request.endpoint, {
+			"/v1/chat/completions" => ollama["chat"],
+			"/v1/responses" => ollama["responses"],
+		})
+	`)
+
+	program, err := compiler.Compile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req, err := http.NewRequest(http.MethodPost, "/v1/responses", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := program.PublicModels["routed"].Invoke(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+
+	if models["chat"].invoked {
+		t.Fatal("chat model should not have been invoked")
+	}
+	if !models["responses"].invoked {
+		t.Fatal("responses model should have been invoked")
+	}
+}
+
+func TestDynamicIfSelectsModel(t *testing.T) {
+	models := map[string]*stubModel{}
+
+	compiler, err := New(Options{
+		UpstreamFactory: func(
+			upstream UpstreamConfig,
+			name string,
+		) (routing.Model, error) {
+			model := &stubModel{
+				upstream: upstream.Name,
+				name:     name,
+			}
+			models[name] = model
+			return model, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	config := parseSource(t, `
+		upstream ollama {
+			baseurl = "http://localhost:11434"
+		}
+
+		public model routed = if(
+			eq(request.endpoint, "/v1/responses"),
+			ollama["responses"],
+			ollama["chat"],
+		)
+	`)
+
+	program, err := compiler.Compile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req, err := http.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := program.PublicModels["routed"].Invoke(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+
+	if !models["chat"].invoked {
+		t.Fatal("chat model should have been invoked")
+	}
+	if models["responses"].invoked {
+		t.Fatal("responses model should not have been invoked")
+	}
+}
+
+func TestRuntimeCompilationErrors(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name: "request field unavailable at startup",
+			source: `
+				upstream cloud {
+					baseurl = request.endpoint
+				}
+			`,
+			want: "expected a compile-time string",
+		},
+		{
+			name: "unknown request field",
+			source: `
+				public model a = match(request.method, {
+					"/v1/chat/completions" => a,
+				})
+			`,
+			want: `unknown request field "method"`,
+		},
+		{
+			name: "match requires uniform case types",
+			source: `
+				upstream ollama {
+					baseurl = "http://localhost:11434"
+				}
+
+				public model a = match(request.endpoint, {
+					"/v1/chat/completions" => ollama["chat"],
+					"/v1/responses" => "nope",
+				})
+			`,
+			want: "expected model, got string",
+		},
+		{
+			name: "static match missing key",
+			source: `
+				upstream ollama {
+					baseurl = "http://localhost:11434"
+				}
+
+				public model a = match("/missing", {
+					"/v1/chat/completions" => ollama["chat"],
+				})
+			`,
+			want: `no match for "/missing"`,
 		},
 	}
 
