@@ -313,23 +313,45 @@ func serveModel(
 
 	var resp *http.Response
 	defer func() {
+		var panicValue any
+
 		if resp != nil && resp.Body != nil {
-			_ = resp.Body.Close()
+			func() {
+				defer func() {
+					if p := recover(); p != nil {
+						panicValue = p
+					}
+				}()
+				_ = resp.Body.Close()
+			}()
 		}
 
 		if p := recover(); p != nil {
-			logger.Error("panic serving chat completion",
-				"panic", p,
-				"stack", string(debug.Stack()),
-			)
-			if !writer.headersSent {
-				writeAPIError(writer, http.StatusInternalServerError, APIError{
-					Message: "An internal server error occurred.",
-					Type:    "server_error",
-					Code:    "internal_error",
-				})
-			}
+			panicValue = p
 		}
+
+		if panicValue == nil {
+			return
+		}
+
+		if isAbortPanic(panicValue) {
+			panic(http.ErrAbortHandler)
+		}
+
+		logger.Error("panic serving chat completion",
+			"panic", panicValue,
+			"stack", string(debug.Stack()),
+		)
+
+		if writer.headersSent {
+			panic(http.ErrAbortHandler)
+		}
+
+		writeAPIError(writer, http.StatusInternalServerError, APIError{
+			Message: "An internal server error occurred.",
+			Type:    "server_error",
+			Code:    "internal_error",
+		})
 	}()
 
 	resp, err := model.Invoke(req)
@@ -385,6 +407,24 @@ func (w *responseLifecycle) Write(p []byte) (int, error) {
 		w.headersSent = true
 	}
 	return w.ResponseWriter.Write(p)
+}
+
+func (w *responseLifecycle) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
+func (w *responseLifecycle) Flush() {
+	if flusher, ok := w.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
+}
+
+func isAbortPanic(p any) bool {
+	if p == http.ErrAbortHandler {
+		return true
+	}
+	err, ok := p.(error)
+	return ok && errors.Is(err, http.ErrAbortHandler)
 }
 
 func requestErrorLevel(status int) slog.Level {

@@ -57,7 +57,7 @@ type panicReader struct {
 }
 
 func (r *panicReader) Read(p []byte) (int, error) {
-	if r.panics && r.offset == 0 && r.panicked.CompareAndSwap(false, true) {
+	if r.panics && r.offset > 0 && r.panicked.CompareAndSwap(false, true) {
 		panic("stream panic")
 	}
 	if r.offset >= len(r.data) {
@@ -88,13 +88,25 @@ func TestServeModelPanicDuringStream(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
 
-	serveModel(rec, req, &serveStub{
-		label: "panic-stream",
-		body:  &panicReader{data: []byte("partial"), panics: true},
-	})
+	var abort any
+	func() {
+		defer func() {
+			abort = recover()
+		}()
+		serveModel(rec, req, &serveStub{
+			label: "panic-stream",
+			body:  &panicReader{data: []byte("partial-"), panics: true},
+		})
+	}()
 
+	if abort != http.ErrAbortHandler {
+		t.Fatalf("got panic %v, want ErrAbortHandler", abort)
+	}
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (headers already sent)", rec.Code)
+	}
+	if got := rec.Body.String(); got != "partial-" {
+		t.Fatalf("body = %q, want partial prefix before abort", got)
 	}
 }
 
@@ -112,7 +124,10 @@ func TestServeModelReleasesSlotOnPanic(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
-	serveModel(rec, req, limited)
+	func() {
+		defer func() { _ = recover() }()
+		serveModel(rec, req, limited)
+	}()
 
 	req2, err := http.NewRequest(http.MethodPost, "/", nil)
 	if err != nil {

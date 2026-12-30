@@ -2,8 +2,27 @@ package routing
 
 import (
 	"io"
+	"log/slog"
+	"runtime/debug"
 	"sync"
 )
+
+// CloseBody closes a response body and recovers from panics so goroutines
+// cannot take down the process.
+func CloseBody(body io.ReadCloser) {
+	if body == nil {
+		return
+	}
+	defer func() {
+		if p := recover(); p != nil {
+			slog.Error("panic closing response body",
+				"panic", p,
+				"stack", string(debug.Stack()),
+			)
+		}
+	}()
+	_ = body.Close()
+}
 
 // ReleaseOnClose wraps a response body so release runs exactly once, when
 // the body is closed (or immediately if body is nil).
@@ -27,14 +46,13 @@ type releaseOnClose struct {
 	release func()
 }
 
-func (r *releaseOnClose) Close() error {
-	var err error
+func (r *releaseOnClose) Close() (err error) {
 	r.once.Do(func() {
+		if r.release != nil {
+			defer r.release()
+		}
 		if r.ReadCloser != nil {
 			err = r.ReadCloser.Close()
-		}
-		if r.release != nil {
-			r.release()
 		}
 	})
 	return err
