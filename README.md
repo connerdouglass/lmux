@@ -121,7 +121,33 @@ List public models with `curl -s http://localhost:9991/v1/models`.
 
 ### Without Docker
 
-[Install Go](https://go.dev/dl/) 1.26+, clone this repository, and build:
+**Prebuilt binary (since v0.1.15).** Release assets are attached to [GitHub Releases](https://github.com/connerdouglass/lmux/releases). Pick the archive for your OS and CPU:
+
+| Platform | File |
+| --- | --- |
+| Linux x86_64 | `lmux_<version>_linux-amd64.tar.gz` |
+| Linux arm64 | `lmux_<version>_linux-arm64.tar.gz` |
+| macOS x86_64 | `lmux_<version>_darwin-amd64.tar.gz` |
+| macOS Apple Silicon | `lmux_<version>_darwin-arm64.tar.gz` |
+| Windows x86_64 | `lmux_<version>_windows-amd64.zip` |
+| Windows arm64 | `lmux_<version>_windows-arm64.zip` |
+
+Each release also ships `SHA256SUMS` for those archives. Example on Linux amd64:
+
+```sh
+version=0.1.15
+curl -LO "https://github.com/connerdouglass/lmux/releases/download/v${version}/lmux_${version}_linux-amd64.tar.gz"
+curl -LO "https://github.com/connerdouglass/lmux/releases/download/v${version}/SHA256SUMS"
+sha256sum -c SHA256SUMS --ignore-missing
+tar xzf "lmux_${version}_linux-amd64.tar.gz"
+export OPENAI_API_KEY=sk-...   # if your config references it
+./lmux validate
+./lmux serve
+```
+
+Container images for the same tags are on `ghcr.io/connerdouglass/lmux` (`v0.1.15`, `latest`, and semver aliases) for `linux/amd64` and `linux/arm64`.
+
+**Build from source** with [Go](https://go.dev/dl/) 1.26+:
 
 ```sh
 go build -o lmux ./cmd
@@ -131,6 +157,10 @@ export OPENAI_API_KEY=sk-...   # if your config references it
 ```
 
 Use `localhost` in `baseurl` instead of `host.docker.internal` when lmux runs on the same machine as Ollama.
+
+### Routing recipes
+
+Hybrid homelab setups are the main focus of the docs. Start with the **[Inference routing cookbook](docs/cookbook.md)** for local/cloud fallback, multi-GPU load balancing, `loaded`, overrides, `classify`, and keeping sensitive traffic local—with failure modes and streaming behaviour spelled out.
 
 ## API compatibility
 
@@ -155,9 +185,10 @@ Logging uses the standard library `slog` on stderr. Set `--log-level` (`debug`, 
 
 ## Documentation
 
+- **[Inference routing cookbook](docs/cookbook.md)** — practical recipes for local + cloud homelabs (recommended starting point)
 - [Configuration reference](docs/configuration.md) — syntax, upstreams, models, maps
 - [Builtin functions](docs/functions.md) — `priority`, `race`, `classify`, `request.endpoint`, and others
-- [Examples](docs/examples.md) — multi-GPU, `loaded`, `classify`, and override recipes
+- [Examples index](docs/examples.md) — links into the cookbook and `docs/examples/*.conf` files
 
 [`docker-compose.example.yaml`](docker-compose.example.yaml) shows a minimal compose file using the same published image.
 
