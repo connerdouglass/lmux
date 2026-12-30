@@ -756,6 +756,36 @@ func TestOverrideCompilationErrors(t *testing.T) {
 	}
 }
 
+func TestCompileClassify(t *testing.T) {
+	config := parseSource(t, `
+		upstream ollama {
+			baseurl = "http://localhost:11434"
+		}
+
+		model classifier = ollama["tiny"]
+		model junior = ollama["small"]
+		model senior = ollama["large"]
+
+		public model assistant = classify(
+			classifier,
+			{
+				"routine administrative tasks" => junior,
+				"software development" => senior,
+			},
+			senior,
+		)
+	`)
+
+	program, err := newTestCompiler(t).Compile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, exists := program.PublicModels["assistant"]; !exists {
+		t.Fatal("expected classify model to compile")
+	}
+}
+
 func TestCompileLoaded(t *testing.T) {
 	config := parseSource(t, `
 		upstream ollama {

@@ -134,6 +134,23 @@ func RegisterBuiltins(registry *Registry) error {
 			Check:       checkMatch,
 			Compile:     compileMatch,
 		},
+
+		{
+			Name:        "classify",
+			Description: "Route a request by asking a classifier model to choose a rule.",
+			Params: []Parameter{
+				{Name: "classifier", Type: TypeModel},
+				{Name: "rules", Type: TypeMap},
+			},
+			Variadic: &VariadicParameter{
+				Name: "fallback",
+				Type: TypeModel,
+				Min:  0,
+			},
+			Returns: TypeModel,
+			Check:   checkClassify,
+			Compile: compileClassify,
+		},
 	}
 
 	for _, function := range functions {
@@ -382,6 +399,65 @@ func matchCases(args []Value) (MapValue, error) {
 	}
 
 	return cases, nil
+}
+
+func checkClassify(args []Value) error {
+	if len(args) < 2 || len(args) > 3 {
+		return fmt.Errorf("classify requires 2 or 3 arguments, got %d", len(args))
+	}
+
+	rules, err := AsMap(args[1])
+	if err != nil {
+		return err
+	}
+	if len(rules) == 0 {
+		return fmt.Errorf("classify requires at least 1 rule")
+	}
+
+	for key, value := range rules {
+		if value == nil || value.Type() != TypeModel {
+			got := TypeInvalid
+			if value != nil {
+				got = value.Type()
+			}
+			return fmt.Errorf("rule %q: expected model, got %s", key, got)
+		}
+	}
+
+	return nil
+}
+
+func compileClassify(args []Value) (Value, error) {
+	classifier, err := AsModel(args[0])
+	if err != nil {
+		return nil, err
+	}
+
+	ruleValues, err := AsMap(args[1])
+	if err != nil {
+		return nil, err
+	}
+
+	rules := make(map[string]routing.Model, len(ruleValues))
+	for key, value := range ruleValues {
+		model, err := AsModel(value)
+		if err != nil {
+			return nil, fmt.Errorf("rule %q: %w", key, err)
+		}
+		rules[key] = model
+	}
+
+	var fallback routing.Model
+	if len(args) == 3 {
+		fallback, err = AsModel(args[2])
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return ModelValue{
+		Model: routing.Classify(classifier, rules, fallback),
+	}, nil
 }
 
 func compileEq(args []Value) (Value, error) {

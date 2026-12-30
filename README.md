@@ -125,10 +125,13 @@ Keys must be quoted strings. Values can be any expression, including nested maps
 | `if(condition, then, else)` | Returns `then` when `condition` is true, otherwise `else`. Both branches must have the same type. |
 | `override(model, values)` | Sends `model` a request whose JSON payload has the keys in `values` replaced or added. |
 | `match(key, cases)` | Returns the value in `cases` whose key equals `key`. Every case must have the same type. |
+| `classify(classifier, rules, fallback?)` | Asks `classifier` which rule best matches the conversation, then serves the request with that rule's model. |
 
 `priority`, `random`, `race`, and `loaded` require at least one model. `healthy` takes a model and a duration such as `500ms`, `10s`, `1m`, or `1h`. `if` takes a boolean and two values of the same type; that type is also the type of the result. Boolean literals are `true` and `false`. `override` takes a model and a map of request fields. Map values may be strings, numbers, booleans, or nested maps. `request.endpoint` is the current request path, such as `/v1/chat/completions`. Expressions that do not depend on the request are resolved when the config is loaded.
 
 `loaded` asks an Ollama upstream for its running models with `GET /api/ps`, trimming a trailing `/v1` from `baseurl` first. If that endpoint returns `404`, the model is treated as loaded so cloud providers stay eligible.
+
+`classify` sends the conversation to the classifier with a system prompt that lists the rule labels and asks for exactly one of them. If the classifier fails or returns a label that is not in the map, the optional fallback model serves the request.
 
 When a candidate fails, the combinator moves on to the next option. A request fails only after every candidate has failed.
 
@@ -184,6 +187,20 @@ Keep a cached health status for a backend and refresh it every 10 seconds:
 
 ```conf
 public model local = healthy(ollama["qwen3.5"], 10s)
+```
+
+Route by the kind of work in the conversation:
+
+```conf
+public model assistant = classify(
+    classifier,
+    {
+        "routine administrative tasks" => junior-local,
+        "software development" => senior-engineer,
+        "complex architectural decisions" => staff-engineer,
+    },
+    senior-engineer,
+)
 ```
 
 Route by request path:
