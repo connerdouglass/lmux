@@ -27,7 +27,7 @@ Clients call lmux like any OpenAI API: one stable model name (`assistant` above)
 
 ## Quick start (Docker)
 
-You need [Docker](https://docs.docker.com/get-docker/) and an OpenAI-compatible upstream on the host (for example [Ollama](https://ollama.com/) on port `11434`). Cloud fallback is optional; omit the `openai` upstream and the second argument to `priority` if you only run locally.
+You need [Docker](https://docs.docker.com/get-docker/) and an OpenAI-compatible upstream on the host (for example [Ollama](https://ollama.com/) on port `11434`). Cloud fallback is optional; see [local-only](#local-only-no-cloud) below.
 
 **1. Create `lmux.conf` in your working directory:**
 
@@ -48,18 +48,20 @@ public model assistant = priority(
 )
 ```
 
-Use a model name you have pulled in Ollama (`ollama pull qwen2.5:7b`). For local-only routing, replace the `public model` line with:
+Use a model name you have pulled in Ollama (`ollama pull qwen2.5:7b`).
 
-```conf
-public model assistant = ollama["qwen2.5:7b"]
-```
-
-**2. Validate and run the published image:**
+**2. Validate the published image:**
 
 ```sh
 docker run --rm -v "$PWD/lmux.conf:/lmux.conf:ro" \
   ghcr.io/connerdouglass/lmux:latest validate
+```
 
+**3. Run lmux**
+
+**Docker Desktop (macOS/Windows)** — host port publishing is enough; Ollama on the host is reachable at `host.docker.internal`:
+
+```sh
 docker run --rm -p 9991:9991 -p 9992:9992 \
   -v "$PWD/lmux.conf:/lmux.conf:ro" \
   -e OPENAI_API_KEY \
@@ -67,12 +69,44 @@ docker run --rm -p 9991:9991 -p 9992:9992 \
   ghcr.io/connerdouglass/lmux:latest
 ```
 
-- **Docker Desktop** (macOS/Windows): `host.docker.internal` reaches the host; `--add-host=host.docker.internal:host-gateway` is still fine on recent versions.
-- **Linux**: containers do not get `host.docker.internal` by default. Keep `--add-host=host.docker.internal:host-gateway`, or set `baseurl` to your host gateway IP and Ollama's port (often `http://172.17.0.1:11434/v1`).
+**Linux with Ollama on the host** — a normal Ollama install listens on `127.0.0.1:11434` only ([Ollama FAQ](https://docs.ollama.com/faq)). Traffic from a bridge-networked container to `host.docker.internal` or the docker bridge IP never hits that socket, so the quickstart commands above will not reach Ollama until you change how Ollama or lmux is networked.
 
-The container listens on `0.0.0.0:9991` for API traffic and `0.0.0.0:9992` for Prometheus metrics. Logs go to stderr as JSON by default.
+Pick one:
 
-**3. Send a request:**
+| Approach | `lmux.conf` `baseurl` | `docker run` |
+| --- | --- | --- |
+| **Host network (keeps Ollama on localhost)** | `http://127.0.0.1:11434/v1` | Add `--network host` (do not publish `-p 9991:9991`; lmux binds the host’s `9991`/`9992` directly) |
+| **Expose Ollama on all interfaces** | `http://host.docker.internal:11434/v1` (unchanged) | Same as Docker Desktop (`-p` and `--add-host=host.docker.internal:host-gateway`) after configuring Ollama |
+
+For **host network**, change the `baseurl` line, then:
+
+```sh
+docker run --rm --network host \
+  -v "$PWD/lmux.conf:/lmux.conf:ro" \
+  -e OPENAI_API_KEY \
+  ghcr.io/connerdouglass/lmux:latest
+```
+
+For **exposed Ollama**, set `OLLAMA_HOST=0.0.0.0:11434` on the Ollama service and restart it ([Linux systemd steps](https://docs.ollama.com/faq#setting-environment-variables-on-linux)). Ollama then accepts connections from Docker and from other machines on your LAN—use only on networks you trust.
+
+### Local-only (no cloud)
+
+Use a config with no `openai` upstream and no `OPENAI_API_KEY`:
+
+```conf
+upstream ollama {
+    baseurl = "http://127.0.0.1:11434/v1"
+    apikey = ""
+}
+
+public model assistant = ollama["qwen2.5:7b"]
+```
+
+On Linux with default Ollama binding, run with `--network host` as above. On Docker Desktop, use `host.docker.internal` in `baseurl` and the published-port `docker run` from step 3.
+
+Logs go to stderr as JSON by default. With bridge networking, the API is on `localhost:9991`; with `--network host`, the same ports on the host.
+
+**4. Send a request:**
 
 ```sh
 curl -s http://localhost:9991/v1/chat/completions \
