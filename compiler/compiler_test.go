@@ -944,6 +944,68 @@ func TestDynamicIfSelectsModel(t *testing.T) {
 	}
 }
 
+func TestLimitCompileRejectsInvalidConcurrency(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name: "zero",
+			source: `
+				upstream ollama { baseurl = "http://localhost:11434" }
+				public model a = limit(ollama["chat"], 0)
+			`,
+			want: "positive whole number",
+		},
+		{
+			name: "fractional",
+			source: `
+				upstream ollama { baseurl = "http://localhost:11434" }
+				public model a = limit(ollama["chat"], 1.5)
+			`,
+			want: "positive whole number",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			config := parseSource(t, test.source)
+			_, err := newTestCompiler(t).Compile(config)
+			if err == nil {
+				t.Fatal("expected error")
+			}
+			if !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("got %q", err.Error())
+			}
+		})
+	}
+}
+
+func TestNamedLimitModelIsShared(t *testing.T) {
+	config := parseSource(t, `
+		upstream ollama {
+			baseurl = "http://localhost:11434"
+		}
+
+		model capped = limit(ollama["chat"], 1)
+		public model first = capped
+		public model second = capped
+	`)
+
+	program, err := newTestCompiler(t).Compile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if program.Models["first"] != program.Models["second"] {
+		t.Fatal("references to a named limit model must share one instance")
+	}
+	if program.Models["first"] != program.Models["capped"] {
+		t.Fatal("public aliases must reference the capped model instance")
+	}
+}
+
 func TestRuntimeCompilationErrors(t *testing.T) {
 	tests := []struct {
 		name   string
