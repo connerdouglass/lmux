@@ -1,0 +1,139 @@
+package routing
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+
+	"github.com/connerdouglass/lmux/logging"
+)
+
+func Race(models ...Model) Model {
+	return raceModel(models)
+}
+
+type raceModel []Model
+
+func (rm raceModel) Startup(ctx context.Context) error {
+	return nil
+}
+
+func (rm raceModel) Invoke(req *http.Request) (*http.Response, error) {
+	logger := logging.FromContext(req.Context())
+	logger.Debug("invoking race model", "candidates", len(rm))
+
+	if len(rm) == 0 {
+		return nil, ErrNoModels
+	}
+
+	type invokeResult struct {
+		index int
+		res   *http.Response
+		err   error
+	}
+
+	results := make(chan invokeResult)
+	done := make(chan struct{})
+	cancels := make([]context.CancelFunc, len(rm))
+
+	winner := -1
+
+	defer func() {
+		close(done)
+
+		for i, cancel := range cancels {
+			if i != winner {
+				cancel()
+			}
+		}
+	}()
+
+	for i, model := range rm {
+		ctx, cancel := context.WithCancel(req.Context())
+		cancels[i] = cancel
+
+		go func() {
+			res, err := model.Invoke(req.WithContext(ctx))
+
+			select {
+			case results <- invokeResult{
+				index: i,
+				res:   res,
+				err:   err,
+			}:
+				// Ownership transferred to receiver.
+
+			case <-done:
+				// The race has already ended.
+				if res != nil && res.Body != nil {
+					_ = res.Body.Close()
+				}
+			}
+		}()
+	}
+
+	var allErrors []error
+
+	for range rm {
+		select {
+		case result := <-results:
+			if result.err == nil &&
+				result.res != nil &&
+				result.res.Body != nil {
+
+				winner = result.index
+				logger.Debug("race candidate won", "index", winner)
+
+				result.res.Body = &cancelReadCloser{
+					ReadCloser: result.res.Body,
+					cancel:     cancels[winner],
+				}
+
+				return result.res, nil
+			}
+
+			if result.res != nil && result.res.Body != nil {
+				_ = result.res.Body.Close()
+			}
+
+			cancels[result.index]()
+
+			err := result.err
+			if err == nil {
+				err = ErrInvalidResponse
+			}
+
+			logger.Warn("race candidate failed",
+				"index", result.index,
+				"error", err,
+			)
+
+			allErrors = append(allErrors, fmt.Errorf(
+				"race candidate %d: %w",
+				result.index,
+				err,
+			))
+
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		}
+	}
+
+	return nil, errors.Join(allErrors...)
+}
+
+func (rm raceModel) Ping(ctx context.Context) (bool, error) {
+	return pingAny(ctx, rm)
+}
+
+type cancelReadCloser struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (rc *cancelReadCloser) Close() error {
+	defer rc.cancel()
+	return rc.ReadCloser.Close()
+}

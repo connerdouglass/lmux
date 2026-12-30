@@ -1,0 +1,182 @@
+package upstream
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+
+	"github.com/connerdouglass/lmux/compiler"
+	"github.com/connerdouglass/lmux/logging"
+	"github.com/connerdouglass/lmux/routing"
+)
+
+var upstreamClient = &http.Client{
+	Transport: http.DefaultTransport,
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
+
+// NewOpenAIModel creates a new model that follows the OpenAI API spec.
+func NewOpenAIModel(upstream compiler.UpstreamConfig, modelName string) (routing.Model, error) {
+	baseURL, err := url.Parse(upstream.BaseURL)
+	if err != nil {
+		return nil, err
+	}
+
+	return &openaiModel{
+		upstream:  upstream,
+		modelName: modelName,
+		baseURL:   baseURL,
+		client:    upstreamClient,
+	}, nil
+}
+
+type openaiModel struct {
+	upstream  compiler.UpstreamConfig
+	modelName string
+	baseURL   *url.URL
+	client    *http.Client
+}
+
+func (m *openaiModel) Startup(rootCtx context.Context) error {
+	return nil
+}
+
+func (m *openaiModel) Ping(ctx context.Context) (bool, error) {
+	logger := logging.FromContext(ctx).With(
+		"upstream", m.upstream.Name,
+		"upstream_model", m.modelName,
+	)
+
+	url := fmt.Sprintf("%s/v1/models/%s", m.upstream.BaseURL, url.PathEscape(m.modelName))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return false, fmt.Errorf("create request: %w", err)
+	}
+	res, err := m.client.Do(req)
+	if err != nil {
+		logger.Debug("upstream ping failed", "error", err)
+		return false, fmt.Errorf("send request: %w", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+
+	healthy := res.StatusCode == 200
+	logger.Debug("upstream ping completed",
+		"status", res.StatusCode,
+		"healthy", healthy,
+	)
+	return healthy, nil
+}
+
+func (m *openaiModel) Invoke(req *http.Request) (*http.Response, error) {
+	logger := logging.FromContext(req.Context()).With(
+		"upstream", m.upstream.Name,
+		"upstream_model", m.modelName,
+	)
+
+	outbound, err := cloneRequest(req.Context(), req)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := m.rewriteRequest(outbound); err != nil {
+		if outbound.Body != nil {
+			_ = outbound.Body.Close()
+		}
+		return nil, err
+	}
+
+	logger.Debug("forwarding request upstream", "url", outbound.URL.Redacted())
+
+	res, err := m.client.Do(outbound)
+	if err != nil {
+		logger.Warn("upstream request failed", "error", err)
+		return nil, fmt.Errorf(
+			"%s[%s]: %w",
+			m.upstream.Name,
+			m.modelName,
+			err,
+		)
+	}
+
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		logger.Warn("upstream returned error status", "status", res.StatusCode)
+		return nil, m.responseError(res)
+	}
+
+	logger.Debug("upstream request succeeded", "status", res.StatusCode)
+	return res, nil
+}
+
+func (m *openaiModel) rewriteRequest(req *http.Request) error {
+	// Rewrite the destination while preserving the request
+	// path and query parameters.
+	req.URL.Scheme = m.baseURL.Scheme
+	req.URL.Host = m.baseURL.Host
+	req.URL.Path = joinURLPath(m.baseURL.Path, req.URL.Path)
+	req.URL.RawPath = ""
+
+	// Host controls the outgoing HTTP Host header.
+	req.Host = m.baseURL.Host
+
+	// Incoming server requests have RequestURI populated.
+	// It must be empty for outgoing client requests.
+	req.RequestURI = ""
+
+	// Remove headers that should not be forwarded.
+	removeHopByHopHeaders(req.Header)
+
+	// Never forward the caller's credentials upstream.
+	req.Header.Del("Authorization")
+	req.Header.Del("Cookie")
+
+	if m.upstream.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+m.upstream.APIKey)
+	}
+
+	// Rewrite the model identifier in JSON request bodies.
+	if req.Body != nil && req.Body != http.NoBody {
+		if err := rewriteModelBody(req, m.modelName); err != nil {
+			return fmt.Errorf("rewrite model body: %w", err)
+		}
+	}
+
+	return nil
+}
+
+func (m *openaiModel) responseError(res *http.Response) error {
+	defer func() { _ = res.Body.Close() }()
+
+	const maxErrorBody = 64 * 1024
+
+	body, err := io.ReadAll(
+		io.LimitReader(res.Body, maxErrorBody+1),
+	)
+
+	truncated := len(body) > maxErrorBody
+	if truncated {
+		body = body[:maxErrorBody]
+	}
+
+	upstreamErr := &routing.UpstreamError{
+		Upstream:   m.upstream.Name,
+		Model:      m.modelName,
+		StatusCode: res.StatusCode,
+		Header:     res.Header.Clone(),
+		Body:       body,
+		Truncated:  truncated,
+	}
+
+	if err != nil {
+		return errors.Join(
+			upstreamErr,
+			fmt.Errorf("read upstream error body: %w", err),
+		)
+	}
+
+	return upstreamErr
+}

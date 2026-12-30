@@ -1,0 +1,308 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/connerdouglass/lmux/logging"
+	"github.com/connerdouglass/lmux/routing"
+)
+
+type Server interface {
+	Run(ctx context.Context, addr string) error
+}
+
+func New(publicModels map[string]routing.Model) Server {
+	return &server{publicModels}
+}
+
+type server struct {
+	publicModels map[string]routing.Model
+}
+
+func (s *server) Run(ctx context.Context, addr string) error {
+	// Setup all of the public models
+	for label, model := range s.publicModels {
+		if err := model.Startup(ctx); err != nil {
+			return fmt.Errorf("startup model '%s': %w", label, err)
+		}
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/models", func(w http.ResponseWriter, r *http.Request) {
+		response := ModelsResponse{
+			Object: "list",
+			Data:   []ModelsResponse_Model{},
+		}
+		for label := range s.publicModels {
+			response.Data = append(response.Data, ModelsResponse_Model{
+				ID:     label,
+				Object: "model",
+			})
+		}
+		w.Header().Add("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_ = json.NewEncoder(w).Encode(response)
+	})
+	mux.HandleFunc("GET /v1/models/{model}", func(w http.ResponseWriter, req *http.Request) {
+		label := req.PathValue("model")
+		req = req.WithContext(logging.With(req.Context(), "model", label))
+
+		if _, ok := s.publicModels[label]; !ok {
+			logging.FromContext(req.Context()).Warn("model not found")
+			writeAPIError(w, http.StatusNotFound, APIError{
+				Message: fmt.Sprintf("model not found: '%s'", label),
+			})
+			return
+		}
+
+		response := ModelsResponse_Model{
+			ID:     label,
+			Object: "model",
+		}
+		w.Header().Add("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_ = json.NewEncoder(w).Encode(response)
+	})
+	mux.HandleFunc("POST /v1/chat/completions", func(w http.ResponseWriter, req *http.Request) {
+		// Read the whole request body
+		body, err := readBodyAndModel(req.Body)
+		if err != nil {
+			logging.FromContext(req.Context()).Warn("invalid chat completion request",
+				"error", err,
+			)
+			writeAPIError(w, http.StatusBadRequest, APIError{
+				Message: "Invalid request body.",
+				Type:    "invalid_request_error",
+				Code:    "invalid_body",
+			})
+			return
+		}
+
+		req = req.WithContext(logging.With(req.Context(), "model", body.model))
+
+		// See if the model exists
+		model, ok := s.publicModels[body.model]
+		if !ok {
+			logging.FromContext(req.Context()).Warn("model not found")
+			writeAPIError(w, http.StatusNotFound, APIError{
+				Message: fmt.Sprintf("model not found: '%s'", body.model),
+			})
+			return
+		}
+
+		req.GetBody = func() (io.ReadCloser, error) {
+			return io.NopCloser(bytes.NewReader(body.rawMessage)), nil
+		}
+		req.Body, _ = req.GetBody()
+		req.ContentLength = int64(len(body.rawMessage))
+		serveModel(w, req, model)
+	})
+
+	srv := http.Server{
+		Addr:    addr,
+		Handler: s.logRequests(mux),
+	}
+
+	go func() {
+		<-ctx.Done()
+		slog.Info("shutting down server")
+		if err := srv.Close(); err != nil {
+			slog.Error("listener close failed", "error", err)
+		}
+	}()
+
+	slog.Info("server listening", "addr", addr)
+
+	err := srv.ListenAndServe()
+	if !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("listen error: %w", err)
+	}
+	return nil
+}
+
+func (s *server) logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		start := time.Now()
+		recorder := &statusRecorder{
+			ResponseWriter: w,
+			status:         http.StatusOK,
+		}
+
+		ctx := logging.With(req.Context(),
+			"method", req.Method,
+			"path", req.URL.Path,
+		)
+		req = req.WithContext(ctx)
+
+		next.ServeHTTP(recorder, req)
+
+		level := slog.LevelInfo
+		switch {
+		case recorder.status >= 500:
+			level = slog.LevelError
+		case recorder.status >= 400:
+			level = slog.LevelWarn
+		}
+
+		logging.FromContext(req.Context()).Log(req.Context(), level, "request completed",
+			"status", recorder.status,
+			"duration", time.Since(start),
+			"bytes", recorder.bytes,
+		)
+	})
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+	bytes  int64
+	wrote  bool
+}
+
+func (r *statusRecorder) WriteHeader(status int) {
+	if r.wrote {
+		return
+	}
+	r.wrote = true
+	r.status = status
+	r.ResponseWriter.WriteHeader(status)
+}
+
+func (r *statusRecorder) Write(p []byte) (int, error) {
+	if !r.wrote {
+		r.WriteHeader(http.StatusOK)
+	}
+	n, err := r.ResponseWriter.Write(p)
+	r.bytes += int64(n)
+	return n, err
+}
+
+func (r *statusRecorder) Unwrap() http.ResponseWriter {
+	return r.ResponseWriter
+}
+
+func (r *statusRecorder) Flush() {
+	if flusher, ok := r.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
+}
+
+func readBodyAndModel(body io.ReadCloser) (requestWithModel, error) {
+	defer func() { _ = body.Close() }()
+	var result requestWithModel
+	err := json.NewDecoder(body).Decode(&result)
+	return result, err
+}
+
+type requestWithModel struct {
+	model      string
+	rawMessage json.RawMessage
+}
+
+func (r *requestWithModel) MarshalJSON() ([]byte, error) {
+	return r.rawMessage, nil
+}
+
+func (r *requestWithModel) UnmarshalJSON(raw []byte) error {
+	r.rawMessage = raw
+	var jsonModel struct {
+		Model string `json:"model"`
+	}
+	if err := json.Unmarshal(raw, &jsonModel); err != nil {
+		return err
+	}
+	r.model = jsonModel.Model
+	return nil
+}
+
+func serveModel(
+	w http.ResponseWriter,
+	req *http.Request,
+	model routing.Model,
+) {
+	logger := logging.FromContext(req.Context())
+	logger.Debug("routing chat completion")
+
+	resp, err := model.Invoke(req)
+	if err != nil {
+		status, apiError := classifyInvocationError(err)
+		logger.Log(req.Context(), requestErrorLevel(status), "chat completion failed",
+			"status", status,
+			"code", apiError.Code,
+			"error", err,
+		)
+		writeInvocationError(w, req, err)
+		return
+	}
+
+	defer func() { _ = resp.Body.Close() }()
+
+	// Production code should filter hop-by-hop headers.
+	for key, values := range resp.Header {
+		for _, value := range values {
+			w.Header().Add(key, value)
+		}
+	}
+
+	w.WriteHeader(resp.StatusCode)
+
+	if strings.HasPrefix(
+		resp.Header.Get("Content-Type"),
+		"text/event-stream",
+	) {
+		if err := streamResponse(w, resp.Body); err != nil {
+			logger.Warn("stream interrupted", "error", err)
+		}
+		return
+	}
+
+	if _, err := io.Copy(w, resp.Body); err != nil {
+		logger.Warn("response copy interrupted", "error", err)
+	}
+}
+
+func requestErrorLevel(status int) slog.Level {
+	if status >= 500 {
+		return slog.LevelError
+	}
+	return slog.LevelWarn
+}
+
+func streamResponse(
+	w http.ResponseWriter,
+	body io.Reader,
+) error {
+	controller := http.NewResponseController(w)
+	buf := make([]byte, 4096)
+
+	for {
+		n, err := body.Read(buf)
+
+		if n > 0 {
+			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+				return writeErr
+			}
+
+			if flushErr := controller.Flush(); flushErr != nil {
+				return flushErr
+			}
+		}
+
+		if err == io.EOF {
+			return nil
+		}
+
+		if err != nil {
+			return err
+		}
+	}
+}

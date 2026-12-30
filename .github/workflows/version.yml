@@ -1,0 +1,58 @@
+name: Version
+
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: version-master
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Tag release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Create version tag
+        run: |
+          set -euo pipefail
+
+          if git describe --exact-match --tags HEAD >/dev/null 2>&1; then
+            echo "HEAD is already tagged; skipping."
+            exit 0
+          fi
+
+          base=$(tr -d '[:space:]' < version)
+          if [[ ! "$base" =~ ^[0-9]+\.[0-9]+$ ]]; then
+            echo "version file must contain MAJOR.MINOR, got: ${base}"
+            exit 1
+          fi
+
+          latest=""
+          prefix="v${base}."
+          while IFS= read -r existing; do
+            patch_part=${existing#"$prefix"}
+            if [[ "$patch_part" =~ ^[0-9]+$ ]]; then
+              if [ -z "$latest" ] || [ "$patch_part" -gt "$latest" ]; then
+                latest=$patch_part
+              fi
+            fi
+          done < <(git tag -l "${prefix}*")
+
+          if [ -z "$latest" ]; then
+            patch=0
+          else
+            patch=$((latest + 1))
+          fi
+
+          tag="v${base}.${patch}"
+          echo "Creating tag ${tag}"
+          git tag "$tag"
+          git push origin "$tag"
