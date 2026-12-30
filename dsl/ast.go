@@ -54,7 +54,7 @@ type FunctionCall struct {
 
 type UpstreamRef struct {
 	Upstream string `parser:"@Ident '['"`
-	Model    string `parser:"@(Ident | String) ']'"`
+	Model    string `parser:"@String ']'"`
 }
 
 type EnvRef struct {

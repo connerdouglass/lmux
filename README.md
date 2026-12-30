@@ -79,7 +79,7 @@ upstream openai {
 
 `baseurl` is required and must be an `http` or `https` URL with a hostname. `apikey` is optional. When it is set, lmux sends it as `Authorization: Bearer …`. Use `env.NAME` to read a value from the environment so secrets stay out of the file.
 
-Refer to a model on an upstream with `upstream["model-name"]`. Quote the model name when it contains characters such as `.` or `:`.
+Refer to a model on an upstream with `upstream["model-name"]`. The model name must be a quoted string (for example `ollama["qwen2.5:7b"]`, not `ollama[qwen2.5:7b]`).
 
 ### Models
 
