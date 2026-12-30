@@ -118,7 +118,9 @@ func TestServeModelReleasesSlotOnPanic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := limited.Invoke(req2); err != nil {
+	res2, err := limited.Invoke(req2)
+	if err != nil {
 		t.Fatalf("expected slot to be free after panic: %v", err)
 	}
+	_ = res2.Body.Close()
 }

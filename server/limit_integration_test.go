@@ -248,7 +248,7 @@ func startTestLmux(t *testing.T, models map[string]routing.Model) *httptest.Serv
 
 	ctx := context.Background()
 	for _, model := range models {
-	 if err := model.Startup(ctx); err != nil {
+		if err := model.Startup(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
