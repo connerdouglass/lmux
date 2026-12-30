@@ -112,3 +112,20 @@ jobs:
           push: false
           platforms: linux/amd64,linux/arm64
           tags: lmux:ci
+
+  docs-site:
+    name: Documentation site
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Install and build
+        working-directory: site
+        run: |
+          npm ci
+          npm run build
