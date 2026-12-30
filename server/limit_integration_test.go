@@ -140,7 +140,7 @@ func TestLimitReleasesSlotOnClientDisconnect(t *testing.T) {
 		}
 	}))
 	fast := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"choices":[{"message":{"content":"fallback"}}]}`))
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"fallback"}}]}`))
 	}))
 	t.Cleanup(slow.Close)
 	t.Cleanup(fast.Close)
@@ -278,7 +278,7 @@ func startTestLmux(t *testing.T, models map[string]routing.Model) *httptest.Serv
 	}
 
 	srv := httptest.NewUnstartedServer(inner)
-	srv.Listener.Close()
+	_ = srv.Listener.Close()
 	srv.Listener = listener
 	srv.Start()
 	t.Cleanup(srv.Close)

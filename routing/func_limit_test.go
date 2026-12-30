@@ -90,12 +90,6 @@ func (m *slotStub) Invoke(req *http.Request) (*http.Response, error) {
 	}, nil
 }
 
-func (m *slotStub) active() int {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.inFlight
-}
-
 type slotTrackedBody struct {
 	parent *slotStub
 	ctx    context.Context
