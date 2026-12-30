@@ -16,6 +16,8 @@ import (
 )
 
 type ServeCmd struct {
+	Address        string `name:"addr" help:"The address to bind to" default:":9991" env:"LMUX_ADDRESS"`
+	MetricsAddress string `name:"metrics-addr" help:"The address to bind the metrics server to" default:":9992" env:"LMUX_METRICS_ADDRESS"`
 }
 
 func (c *ServeCmd) Run() error {
@@ -29,6 +31,7 @@ func (c *ServeCmd) Run() error {
 		return fmt.Errorf("parse config file: %w", err)
 	}
 
+	// Create the compiler
 	compiler, err := compiler.New(compiler.Options{
 		UpstreamFactory: upstream.NewOpenAIModel,
 	})
@@ -36,11 +39,13 @@ func (c *ServeCmd) Run() error {
 		return fmt.Errorf("new compiler: %w", err)
 	}
 
+	// Compile the program
 	program, err := compiler.Compile(config)
 	if err != nil {
 		return fmt.Errorf("compile program: %w", err)
 	}
 
+	// Sort the public models
 	publicModels := make([]string, 0, len(program.PublicModels))
 	for name := range program.PublicModels {
 		publicModels = append(publicModels, name)
@@ -52,8 +57,14 @@ func (c *ServeCmd) Run() error {
 		"public_models", publicModels,
 	)
 
-	srv := server.New(program.PublicModels)
-	if err := srv.Run(ctx, "0.0.0.0:9991"); err != nil && !errors.Is(err, context.Canceled) {
+	// Create the server
+	srv, err := server.New(ctx, program.PublicModels, c.Address, c.MetricsAddress)
+	if err != nil {
+		return fmt.Errorf("new server: %w", err)
+	}
+
+	// Run the server
+	if err := srv.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 		return fmt.Errorf("run server: %w", err)
 	}
 

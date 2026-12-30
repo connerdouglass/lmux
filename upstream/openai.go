@@ -42,6 +42,10 @@ type openaiModel struct {
 	client    *http.Client
 }
 
+func (m *openaiModel) Label() string {
+	return m.modelName
+}
+
 func (m *openaiModel) Startup(rootCtx context.Context) error {
 	return nil
 }

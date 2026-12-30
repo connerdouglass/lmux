@@ -6,6 +6,7 @@ import (
 )
 
 type Model interface {
+	Label() string
 	Startup(rootCtx context.Context) error
 	Invoke(req *http.Request) (*http.Response, error)
 	Ping(ctx context.Context) (bool, error)

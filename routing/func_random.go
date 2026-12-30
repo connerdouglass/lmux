@@ -10,25 +10,34 @@ import (
 )
 
 func Random(models ...Model) Model {
-	return randomModel(models)
+	return &randomModel{
+		models: models,
+	}
 }
 
-type randomModel []Model
-
-func (rm randomModel) Startup(ctx context.Context) error {
-	return nil
+type randomModel struct {
+	models      []Model
+	startupOnce startupOnce
 }
 
-func (rm randomModel) Invoke(req *http.Request) (*http.Response, error) {
+func (rm *randomModel) Label() string {
+	return "random"
+}
+
+func (rm *randomModel) Startup(ctx context.Context) error {
+	return rm.startupOnce.Startup(ctx, rm.models)
+}
+
+func (rm *randomModel) Invoke(req *http.Request) (*http.Response, error) {
 	logger := logging.FromContext(req.Context())
-	logger.Debug("invoking random model", "candidates", len(rm))
+	logger.Debug("invoking random model", "candidates", len(rm.models))
 
-	if len(rm) == 0 {
+	if len(rm.models) == 0 {
 		return nil, ErrNoModels
 	}
 
 	// Put all the indices in a slice and shuffle it
-	indices := make([]int, len(rm))
+	indices := make([]int, len(rm.models))
 	for i := range indices {
 		indices[i] = i
 	}
@@ -43,7 +52,7 @@ func (rm randomModel) Invoke(req *http.Request) (*http.Response, error) {
 	for _, i := range indices {
 		logger.Debug("trying random candidate", "index", i)
 
-		model := rm[i]
+		model := rm.models[i]
 		res, err := model.Invoke(req)
 		if err != nil {
 			logger.Warn("random candidate failed",
@@ -61,6 +70,6 @@ func (rm randomModel) Invoke(req *http.Request) (*http.Response, error) {
 	return nil, errors.Join(allErrors...)
 }
 
-func (rm randomModel) Ping(ctx context.Context) (bool, error) {
-	return pingAny(ctx, rm)
+func (rm *randomModel) Ping(ctx context.Context) (bool, error) {
+	return pingAny(ctx, rm.models)
 }

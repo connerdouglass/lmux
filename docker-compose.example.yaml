@@ -1,0 +1,9 @@
+services:
+  lmux:
+    image: ghcr.io/connerdouglass/lmux:latest
+    restart: unless-stopped
+    ports:
+      - "9991:9991"
+      - "9992:9992"
+    volumes:
+      - ./lmux.conf:/lmux.conf:ro

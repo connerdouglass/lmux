@@ -9,26 +9,35 @@ import (
 )
 
 func Priority(models ...Model) Model {
-	return priorityModel(models)
+	return &priorityModel{
+		models: models,
+	}
 }
 
-type priorityModel []Model
-
-func (pm priorityModel) Startup(ctx context.Context) error {
-	return nil
+type priorityModel struct {
+	models      []Model
+	startupOnce startupOnce
 }
 
-func (pm priorityModel) Invoke(req *http.Request) (*http.Response, error) {
+func (pm *priorityModel) Label() string {
+	return "priority"
+}
+
+func (pm *priorityModel) Startup(ctx context.Context) error {
+	return pm.startupOnce.Startup(ctx, pm.models)
+}
+
+func (pm *priorityModel) Invoke(req *http.Request) (*http.Response, error) {
 	logger := logging.FromContext(req.Context())
-	logger.Debug("invoking priority model", "candidates", len(pm))
+	logger.Debug("invoking priority model", "candidates", len(pm.models))
 
-	if len(pm) == 0 {
+	if len(pm.models) == 0 {
 		return nil, ErrNoModels
 	}
 
 	var allErrors []error
 
-	for i, model := range pm {
+	for i, model := range pm.models {
 		logger.Debug("trying priority candidate", "index", i)
 
 		res, err := model.Invoke(req)
@@ -48,6 +57,6 @@ func (pm priorityModel) Invoke(req *http.Request) (*http.Response, error) {
 	return nil, errors.Join(allErrors...)
 }
 
-func (pm priorityModel) Ping(ctx context.Context) (bool, error) {
-	return pingAny(ctx, pm)
+func (pm *priorityModel) Ping(ctx context.Context) (bool, error) {
+	return pingAny(ctx, pm.models)
 }

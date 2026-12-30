@@ -2,12 +2,14 @@ package routing
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"sync"
 	"time"
 
 	"github.com/connerdouglass/lmux/logging"
+	"github.com/connerdouglass/lmux/metrics"
 )
 
 func Healthy(model Model, interval time.Duration) Model {
@@ -25,15 +27,28 @@ type healthyModel struct {
 	healthy    bool
 }
 
+func (hm *healthyModel) Label() string {
+	return hm.model.Label()
+}
+
 func (hm *healthyModel) Startup(ctx context.Context) error {
+	// Startup the model
+	if err := hm.model.Startup(ctx); err != nil {
+		return fmt.Errorf("startup model %q: %w", hm.model.Label(), err)
+	}
+
 	lastHealthy := hm.healthy
+
+	var interval time.Duration
 
 	go func() {
 		for {
 			select {
 			case <-ctx.Done():
+				fmt.Println("ctx done")
 				return
-			case <-time.After(hm.interval):
+			case <-time.After(interval):
+				interval = hm.interval
 			}
 
 			// Ping the model
@@ -57,15 +72,25 @@ func (hm *healthyModel) Startup(ctx context.Context) error {
 					"interval", hm.interval,
 				)
 			}
+
+			// Update the metrics
+			var metricValue float64
+			if newHealthy {
+				metricValue = 1
+			} else {
+				metricValue = 0
+			}
+			metrics.ModelHealthy.WithLabelValues(hm.model.Label()).Set(metricValue)
 		}
 	}()
+
 	return nil
 }
 
 func (hm *healthyModel) Invoke(req *http.Request) (*http.Response, error) {
-	hm.healthyMut.Lock()
+	hm.healthyMut.RLock()
 	healthy := hm.healthy
-	hm.healthyMut.Unlock()
+	hm.healthyMut.RUnlock()
 
 	if !healthy {
 		logging.FromContext(req.Context()).Debug("skipping unhealthy model",
@@ -77,7 +102,7 @@ func (hm *healthyModel) Invoke(req *http.Request) (*http.Response, error) {
 }
 
 func (hm *healthyModel) Ping(ctx context.Context) (bool, error) {
-	hm.healthyMut.Lock()
-	defer hm.healthyMut.Unlock()
+	hm.healthyMut.RLock()
+	defer hm.healthyMut.RUnlock()
 	return hm.healthy, nil
 }

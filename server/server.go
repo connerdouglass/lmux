@@ -10,25 +10,43 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/connerdouglass/lmux/logging"
+	"github.com/connerdouglass/lmux/metrics"
 	"github.com/connerdouglass/lmux/routing"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 type Server interface {
-	Run(ctx context.Context, addr string) error
+	Run(ctx context.Context) error
 }
 
-func New(publicModels map[string]routing.Model) Server {
-	return &server{publicModels}
+func New(
+	ctx context.Context,
+	publicModels map[string]routing.Model,
+	addr string,
+	metricsAddr string,
+) (Server, error) {
+	srv := &server{
+		publicModels: publicModels,
+		addr:         addr,
+		metricsAddr:  metricsAddr,
+	}
+	if err := srv.initialize(ctx); err != nil {
+		return nil, fmt.Errorf("initialize server: %w", err)
+	}
+	return srv, nil
 }
 
 type server struct {
 	publicModels map[string]routing.Model
+	addr         string
+	metricsAddr  string
 }
 
-func (s *server) Run(ctx context.Context, addr string) error {
+func (s *server) initialize(ctx context.Context) error {
 	// Setup all of the public models
 	for label, model := range s.publicModels {
 		if err := model.Startup(ctx); err != nil {
@@ -36,6 +54,29 @@ func (s *server) Run(ctx context.Context, addr string) error {
 		}
 	}
 
+	// Initialize the metrics
+	metrics.RegisterMetrics()
+
+	return nil
+}
+
+func (s *server) Run(ctx context.Context) error {
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		if err := s.runOpenAIServer(ctx, s.addr); err != nil {
+			slog.Error("run openai server", "error", err)
+		}
+	})
+	wg.Go(func() {
+		if err := s.runPrometheusServer(ctx, s.metricsAddr); err != nil {
+			slog.Error("run prometheus server", "error", err)
+		}
+	})
+	wg.Wait()
+	return nil
+}
+
+func (s *server) runOpenAIServer(ctx context.Context, addr string) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/models", func(w http.ResponseWriter, r *http.Request) {
 		response := ModelsResponse{
@@ -125,6 +166,30 @@ func (s *server) Run(ctx context.Context, addr string) error {
 	err := srv.ListenAndServe()
 	if !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("listen error: %w", err)
+	}
+	return nil
+}
+
+func (s *server) runPrometheusServer(ctx context.Context, addr string) error {
+	// Create the HTTP mux
+	mux := http.NewServeMux()
+	mux.Handle("/metrics", promhttp.Handler())
+
+	// Create the HTTP server
+	server := http.Server{
+		Addr:    addr,
+		Handler: mux,
+	}
+
+	// Close the server when the context is cancelled
+	go func() {
+		<-ctx.Done()
+		server.Close()
+	}()
+
+	// Run the server
+	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("listen and serve prometheus server: %w", err)
 	}
 	return nil
 }

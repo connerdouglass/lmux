@@ -11,20 +11,29 @@ import (
 )
 
 func Race(models ...Model) Model {
-	return raceModel(models)
+	return &raceModel{
+		models: models,
+	}
 }
 
-type raceModel []Model
-
-func (rm raceModel) Startup(ctx context.Context) error {
-	return nil
+type raceModel struct {
+	models      []Model
+	startupOnce startupOnce
 }
 
-func (rm raceModel) Invoke(req *http.Request) (*http.Response, error) {
+func (rm *raceModel) Label() string {
+	return "race"
+}
+
+func (rm *raceModel) Startup(ctx context.Context) error {
+	return rm.startupOnce.Startup(ctx, rm.models)
+}
+
+func (rm *raceModel) Invoke(req *http.Request) (*http.Response, error) {
 	logger := logging.FromContext(req.Context())
-	logger.Debug("invoking race model", "candidates", len(rm))
+	logger.Debug("invoking race model", "candidates", len(rm.models))
 
-	if len(rm) == 0 {
+	if len(rm.models) == 0 {
 		return nil, ErrNoModels
 	}
 
@@ -36,7 +45,7 @@ func (rm raceModel) Invoke(req *http.Request) (*http.Response, error) {
 
 	results := make(chan invokeResult)
 	done := make(chan struct{})
-	cancels := make([]context.CancelFunc, len(rm))
+	cancels := make([]context.CancelFunc, len(rm.models))
 
 	winner := -1
 
@@ -50,7 +59,7 @@ func (rm raceModel) Invoke(req *http.Request) (*http.Response, error) {
 		}
 	}()
 
-	for i, model := range rm {
+	for i, model := range rm.models {
 		ctx, cancel := context.WithCancel(req.Context())
 		cancels[i] = cancel
 
@@ -76,7 +85,7 @@ func (rm raceModel) Invoke(req *http.Request) (*http.Response, error) {
 
 	var allErrors []error
 
-	for range rm {
+	for range rm.models {
 		select {
 		case result := <-results:
 			if result.err == nil &&
@@ -124,8 +133,8 @@ func (rm raceModel) Invoke(req *http.Request) (*http.Response, error) {
 	return nil, errors.Join(allErrors...)
 }
 
-func (rm raceModel) Ping(ctx context.Context) (bool, error) {
-	return pingAny(ctx, rm)
+func (rm *raceModel) Ping(ctx context.Context) (bool, error) {
+	return pingAny(ctx, rm.models)
 }
 
 type cancelReadCloser struct {

@@ -37,6 +37,17 @@ func RegisterBuiltins(registry *Registry) error {
 			Returns: TypeModel,
 			Compile: compileHealthy,
 		},
+
+		{
+			Name:        "label",
+			Description: "Add a label to a model.",
+			Params: []Parameter{
+				{Name: "label", Type: TypeString},
+				{Name: "model", Type: TypeModel},
+			},
+			Returns: TypeModel,
+			Compile: compileLabel,
+		},
 	}
 
 	for _, function := range functions {
@@ -101,5 +112,21 @@ func compileHealthy(args []Value) (Value, error) {
 
 	return ModelValue{
 		Model: routing.Healthy(model, interval),
+	}, nil
+}
+
+func compileLabel(args []Value) (Value, error) {
+	label, err := AsString(args[0])
+	if err != nil {
+		return nil, err
+	}
+
+	model, err := AsModel(args[1])
+	if err != nil {
+		return nil, err
+	}
+
+	return ModelValue{
+		Model: routing.Label(label, model),
 	}, nil
 }
