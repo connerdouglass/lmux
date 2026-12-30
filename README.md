@@ -1,210 +1,148 @@
-# lmux
+actionlint
+==========
+[![CI Status][ci-badge]][ci]
+[![API Document][apidoc-badge]][apidoc]
 
-**A programmable LLM gateway for local and cloud inference.**
+[actionlint][repo] is a static checker for GitHub Actions workflow files. [Try it online!][playground]
 
-Define how your models are selected, load-balanced, and recovered from failures using a composable, declarative routing language.
+Features:
 
-Hybrid setups usually need more than a static upstream URL: try the gaming PC first, fall back to a laptop or cloud API when it is down, spread work across GPUs, or skip a node that is still loading a model. lmux is an OpenAI-compatible HTTP proxy you configure with routing expressions instead of a pile of imperative rules. If you have outgrown fixed proxy tables but do not need a full provider framework, it is a programmable alternative to tools such as [LiteLLM](https://github.com/BerriAI/litellm)—not a feature-for-feature replacement.
+- **Syntax check for workflow files** to check unexpected or missing keys following [workflow syntax][syntax-doc]
+- **Strong type check for `${{ }}` expressions** to catch several semantic errors like access to not existing property,
+  type mismatches, ...
+- **Actions usage check** to check that inputs at `with:` and outputs in `steps.{id}.outputs` are correct
+- **Reusable workflow check** to check inputs/outputs/secrets of reusable workflows and workflow calls
+- **[shellcheck][] and [pyflakes][] integrations** for scripts at `run:`
+- **Security checks**; [script injection][script-injection-doc] by untrusted inputs, hard-coded credentials
+- **Other several useful checks**; [glob syntax][filter-pattern-doc] validation, dependencies check for `needs:`,
+  runner label validation, cron syntax validation, ...
 
-```conf
-upstream ollama {
-    baseurl = "http://host.docker.internal:11434/v1"
-    apikey = ""
-}
+See the [full list][checks] of checks done by actionlint.
 
-upstream openai {
-    baseurl = "https://api.openai.com/v1"
-    apikey = env.OPENAI_API_KEY
-}
+<img src="https://github.com/rhysd/ss/blob/master/actionlint/main.gif?raw=true" alt="actionlint reports 7 errors" width="806" height="492"/>
 
-public model assistant = priority(
-    healthy(ollama["qwen2.5:7b"], 10s),
-    openai["gpt-4o-mini"],
-)
+**Example of broken workflow:**
+
+```yaml
+on:
+  push:
+    branch: main
+    tags:
+      - 'v\d+'
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [macos-latest, linux-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "Checking commit '${{ github.event.head_commit.message }}'"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node_version: 18.x
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ matrix.platform }}-node-${{ hashFiles('**/package-lock.json') }}
+        if: ${{ github.repository.permissions.admin == true }}
+      - run: npm install && npm test
 ```
 
-Clients call lmux like any OpenAI API: one stable model name (`assistant` above), while lmux picks the upstream, rewrites the model field, and tries the next candidate when one fails.
+**actionlint reports 7 errors:**
 
-## Quick start (Docker)
-
-You need [Docker](https://docs.docker.com/get-docker/) and an OpenAI-compatible upstream on the host (for example [Ollama](https://ollama.com/) on port `11434`). Cloud fallback is optional; see [local-only](#local-only-no-cloud) below.
-
-**1. Create `lmux.conf` in your working directory:**
-
-```conf
-upstream ollama {
-    baseurl = "http://host.docker.internal:11434/v1"
-    apikey = ""
-}
-
-upstream openai {
-    baseurl = "https://api.openai.com/v1"
-    apikey = env.OPENAI_API_KEY
-}
-
-public model assistant = priority(
-    ollama["qwen2.5:7b"],
-    openai["gpt-4o-mini"],
-)
+```
+test.yaml:3:5: unexpected key "branch" for "push" section. expected one of "branches", "branches-ignore", "paths", "paths-ignore", "tags", "tags-ignore", "types", "workflows" [syntax-check]
+  |
+3 |     branch: main
+  |     ^~~~~~~
+test.yaml:5:11: character '\' is invalid for branch and tag names. only special characters [, ?, +, *, \, ! can be escaped with \. see `man git-check-ref-format` for more details. note that regular expression is unavailable. note: filter pattern syntax is explained at https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet [glob]
+  |
+5 |       - 'v\d+'
+  |           ^~~~
+test.yaml:10:28: label "linux-latest" is unknown. available labels are "windows-latest", "windows-latest-8-cores", "windows-2025", "windows-2022", "windows-2019", "ubuntu-latest", "ubuntu-latest-4-cores", "ubuntu-latest-8-cores", "ubuntu-latest-16-cores", "ubuntu-24.04", "ubuntu-22.04", "ubuntu-20.04", "macos-latest", "macos-latest-xl", "macos-latest-xlarge", "macos-latest-large", "macos-15-xlarge", "macos-15-large", "macos-15", "macos-14-xl", "macos-14-xlarge", "macos-14-large", "macos-14", "macos-13-xl", "macos-13-xlarge", "macos-13-large", "macos-13", "self-hosted", "x64", "arm", "arm64", "linux", "macos", "windows". if it is a custom label for self-hosted runner, set list of labels in actionlint.yaml config file [runner-label]
+   |
+10 |         os: [macos-latest, linux-latest]
+   |                            ^~~~~~~~~~~~~
+test.yaml:13:41: "github.event.head_commit.message" is potentially untrusted. avoid using it directly in inline scripts. instead, pass it through an environment variable. see https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions for more details [expression]
+   |
+13 |       - run: echo "Checking commit '${{ github.event.head_commit.message }}'"
+   |                                         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+test.yaml:17:11: input "node_version" is not defined in action "actions/setup-node@v4". available inputs are "always-auth", "architecture", "cache", "cache-dependency-path", "check-latest", "node-version", "node-version-file", "registry-url", "scope", "token" [action]
+   |
+17 |           node_version: 18.x
+   |           ^~~~~~~~~~~~~
+test.yaml:21:20: property "platform" is not defined in object type {os: string} [expression]
+   |
+21 |           key: ${{ matrix.platform }}-node-${{ hashFiles('**/package-lock.json') }}
+   |                    ^~~~~~~~~~~~~~~
+test.yaml:22:17: receiver of object dereference "permissions" must be type of object but got "string" [expression]
+   |
+22 |         if: ${{ github.repository.permissions.admin == true }}
+   |                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 ```
 
-Use a model name you have pulled in Ollama (`ollama pull qwen2.5:7b`). Upstream model references must use a quoted name (for example `ollama["qwen2.5:7b"]`, not `ollama[qwen2.5:7b]`).
+## Quick start
 
-**2. Validate the published image:**
+Install `actionlint` command by downloading [the released binary][releases] or by Homebrew or by `go install`. See
+[the installation document][install] for more details like how to manage the command with several package managers
+or run via Docker container.
 
 ```sh
-docker run --rm -v "$PWD/lmux.conf:/lmux.conf:ro" \
-  ghcr.io/connerdouglass/lmux:latest validate
+go install github.com/rhysd/actionlint/cmd/actionlint@latest
 ```
 
-**3. Run lmux**
-
-**Docker Desktop (macOS/Windows)** — host port publishing is enough; Ollama on the host is reachable at `host.docker.internal`:
+Basically all you need to do is run the `actionlint` command in your repository. actionlint automatically detects workflows and
+checks errors. actionlint focuses on finding out mistakes. It tries to catch errors as much as possible and make false positives
+as minimal as possible.
 
 ```sh
-docker run --rm -p 9991:9991 -p 9992:9992 \
-  -v "$PWD/lmux.conf:/lmux.conf:ro" \
-  -e OPENAI_API_KEY \
-  --add-host=host.docker.internal:host-gateway \
-  ghcr.io/connerdouglass/lmux:latest
+actionlint
 ```
 
-**Linux with Ollama on the host** — a normal Ollama install listens on `127.0.0.1:11434` only ([Ollama FAQ](https://docs.ollama.com/faq)). Traffic from a bridge-networked container to `host.docker.internal` or the docker bridge IP never hits that socket, so the quickstart commands above will not reach Ollama until you change how Ollama or lmux is networked.
+Another option to try actionlint is [the online playground][playground]. Your browser can run actionlint through WebAssembly.
 
-Pick one:
+See [the usage document][usage] for more details.
 
-| Approach | `lmux.conf` `baseurl` | `docker run` |
-| --- | --- | --- |
-| **Host network (keeps Ollama on localhost)** | `http://127.0.0.1:11434/v1` | Add `--network host` (do not publish `-p 9991:9991`; lmux binds the host’s `9991`/`9992` directly) |
-| **Expose Ollama on all interfaces** | `http://host.docker.internal:11434/v1` (unchanged) | Same as Docker Desktop (`-p` and `--add-host=host.docker.internal:host-gateway`) after configuring Ollama |
+## Documents
 
-For **host network**, change the `baseurl` line, then:
+- [Checks][checks]: Full list of all checks done by actionlint with example inputs, outputs, and playground links.
+- [Installation][install]: Installation instructions. Prebuilt binaries, a Docker image, building from source, a download script
+  (for CI), supports by several package managers are available.
+- [Usage][usage]: How to use `actionlint` command locally or on GitHub Actions, the online playground, an official Docker image,
+  and integrations with reviewdog, Problem Matchers, super-linter, pre-commit, VS Code.
+- [Configuration][config]: How to configure actionlint behavior. Currently, the labels of self-hosted runners, the configuration
+  variables, and ignore patterns of errors for each file paths can be set.
+- [Go API][api]: How to use actionlint as Go library.
+- [References][refs]: Links to resources.
 
-```sh
-docker run --rm --network host \
-  -v "$PWD/lmux.conf:/lmux.conf:ro" \
-  -e OPENAI_API_KEY \
-  ghcr.io/connerdouglass/lmux:latest
-```
+## Bug reporting
 
-For **exposed Ollama**, set `OLLAMA_HOST=0.0.0.0:11434` on the Ollama service and restart it ([Linux systemd steps](https://docs.ollama.com/faq#setting-environment-variables-on-linux)). Ollama then accepts connections from Docker and from other machines on your LAN—use only on networks you trust.
+When you see some bugs or false positives, it is helpful to [file a new issue][issue-form] with a minimal example
+of input. Giving me some feedbacks like feature requests or ideas of additional checks is also welcome.
 
-### Local-only (no cloud)
-
-Use a config with no `openai` upstream and no `OPENAI_API_KEY`:
-
-```conf
-upstream ollama {
-    baseurl = "http://127.0.0.1:11434/v1"
-    apikey = ""
-}
-
-public model assistant = ollama["qwen2.5:7b"]
-```
-
-On Linux with default Ollama binding, run with `--network host` as above. On Docker Desktop, use `host.docker.internal` in `baseurl` and the published-port `docker run` from step 3.
-
-Logs go to stderr as JSON by default. With bridge networking, the API is on `localhost:9991`; with `--network host`, the same ports on the host.
-
-**4. Send a request:**
-
-```sh
-curl -s http://localhost:9991/v1/chat/completions \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "model": "assistant",
-    "messages": [{"role": "user", "content": "Say hello in one sentence."}]
-  }'
-```
-
-List public models with `curl -s http://localhost:9991/v1/models`.
-
-### Without Docker
-
-**Prebuilt binary (since v0.1.15).** Release assets are attached to [GitHub Releases](https://github.com/connerdouglass/lmux/releases). Pick the archive for your OS and CPU:
-
-| Platform | File |
-| --- | --- |
-| Linux x86_64 | `lmux_<version>_linux-amd64.tar.gz` |
-| Linux arm64 | `lmux_<version>_linux-arm64.tar.gz` |
-| macOS x86_64 | `lmux_<version>_darwin-amd64.tar.gz` |
-| macOS Apple Silicon | `lmux_<version>_darwin-arm64.tar.gz` |
-| Windows x86_64 | `lmux_<version>_windows-amd64.zip` |
-| Windows arm64 | `lmux_<version>_windows-arm64.zip` |
-
-Each release also ships `SHA256SUMS` for those archives. Example on Linux amd64:
-
-```sh
-version=0.1.15
-curl -LO "https://github.com/connerdouglass/lmux/releases/download/v${version}/lmux_${version}_linux-amd64.tar.gz"
-curl -LO "https://github.com/connerdouglass/lmux/releases/download/v${version}/SHA256SUMS"
-sha256sum -c SHA256SUMS --ignore-missing
-tar xzf "lmux_${version}_linux-amd64.tar.gz"
-export OPENAI_API_KEY=sk-...   # if your config references it
-./lmux validate
-./lmux serve
-```
-
-Container images for the same tags are on `ghcr.io/connerdouglass/lmux` (`v0.1.15`, `latest`, and semver aliases) for `linux/amd64` and `linux/arm64`.
-
-**Build from source** with [Go](https://go.dev/dl/) 1.26+:
-
-```sh
-go build -o lmux ./cmd
-export OPENAI_API_KEY=sk-...   # if your config references it
-./lmux validate
-./lmux serve
-```
-
-Use `localhost` in `baseurl` instead of `host.docker.internal` when lmux runs on the same machine as Ollama.
-
-### Routing recipes
-
-Hybrid homelab setups are the main focus of the docs. Start with the **[Inference routing cookbook](docs/cookbook.md)** for local/cloud fallback, multi-GPU load balancing, `loaded`, overrides, `classify`, and keeping sensitive traffic local—with failure modes and streaming behaviour spelled out.
-
-## API compatibility
-
-lmux implements a subset of the OpenAI HTTP API:
-
-| Endpoint | Notes |
-| --- | --- |
-| `GET /v1/models` | Lists `public` models from your config. |
-| `GET /v1/models/{model}` | Metadata for one public model. |
-| `POST /v1/chat/completions` | Non-streaming and streaming (`text/event-stream`) responses are proxied from the chosen upstream. |
-| `GET /models`, `GET /models/{model}`, `POST /chat/completions` | Same handlers without the `/v1` prefix. |
-
-**Not supported today:** other OpenAI routes (for example `/v1/embeddings`, `/v1/responses`, `/v1/audio/*`), provider-specific features outside what your upstream exposes, and built-in API keys for lmux itself (upstream keys live in config via `apikey` / `env.*`).
-
-**Request handling:** lmux reads the JSON `model` field, selects the matching public model expression, rewrites `model` to the upstream model name, strips hop-by-hop headers, and replaces the caller's `Authorization` and `Cookie` with the upstream API key when configured. Unknown public models return `404`. If every routing candidate fails, the response is an OpenAI-style error (for example `503` when no backend is available, or `429` when backends were rate limited).
-
-## Observability
-
-Prometheus metrics are served on port `9992` at `/metrics`. The default metric `lmux_model_healthy` reports health-check state per model label when you use `healthy(...)`.
-
-Logging uses the standard library `slog` on stderr. Set `--log-level` (`debug`, `info`, `warn`, `error`) or `LMUX_LOG_LEVEL`. Set `--log-format text` or `LMUX_LOG_FORMAT=text` for human-readable logs.
-
-## Documentation
-
-- **[Inference routing cookbook](docs/cookbook.md)** — practical recipes for local + cloud homelabs (recommended starting point)
-- [Configuration reference](docs/configuration.md) — syntax, upstreams, models, maps
-- [Builtin functions](docs/functions.md) — `priority`, `race`, `classify`, `request.endpoint`, and others
-- [Examples index](docs/examples.md) — links into the cookbook and `docs/examples/*.conf` files
-
-[`docker-compose.example.yaml`](docker-compose.example.yaml) shows a minimal compose file using the same published image.
-
-## Building the image locally
-
-```sh
-docker build -t lmux .
-docker run --rm -p 9991:9991 -v "$PWD/lmux.conf:/lmux.conf:ro" lmux
-```
-
-The image runs `serve` by default and reads `/lmux.conf`. Pass another command (for example `validate`) after the image name when needed:
-
-```sh
-docker run --rm -v "$PWD/lmux.conf:/lmux.conf:ro" lmux validate
-```
+See the [contribution guide](./CONTRIBUTING.md) for more details.
 
 ## License
 
-lmux is licensed under the [Apache License, Version 2.0](LICENSE).
+actionlint is distributed under [the MIT license](./LICENSE.txt).
+
+[ci-badge]: https://github.com/rhysd/actionlint/actions/workflows/ci.yaml/badge.svg
+[ci]: https://github.com/rhysd/actionlint/actions/workflows/ci.yaml
+[apidoc-badge]: https://pkg.go.dev/badge/github.com/rhysd/actionlint.svg
+[apidoc]: https://pkg.go.dev/github.com/rhysd/actionlint
+[repo]: https://github.com/rhysd/actionlint
+[playground]: https://rhysd.github.io/actionlint/
+[shellcheck]: https://github.com/koalaman/shellcheck
+[pyflakes]: https://github.com/PyCQA/pyflakes
+[syntax-doc]: https://docs.github.com/en/actions/reference/workflow-syntax-for-github-actions
+[filter-pattern-doc]: https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#filter-pattern-cheat-sheet
+[script-injection-doc]: https://docs.github.com/en/actions/learn-github-actions/security-hardening-for-github-actions#understanding-the-risk-of-script-injections
+[releases]: https://github.com/rhysd/actionlint/releases
+[checks]: https://github.com/rhysd/actionlint/blob/v1.7.7/docs/checks.md
+[install]: https://github.com/rhysd/actionlint/blob/v1.7.7/docs/install.md
+[usage]: https://github.com/rhysd/actionlint/blob/v1.7.7/docs/usage.md
+[config]: https://github.com/rhysd/actionlint/blob/v1.7.7/docs/config.md
+[api]: https://github.com/rhysd/actionlint/blob/v1.7.7/docs/api.md
+[refs]: https://github.com/rhysd/actionlint/blob/v1.7.7/docs/reference.md
+[issue-form]: https://github.com/rhysd/actionlint/issues/new

@@ -1,3 +1,8 @@
+---
+title: Builtin functions
+description: Routing combinators, logical helpers, and request fields available in lmux configs.
+---
+
 # Builtin functions
 
 When a routing combinator tries a candidate and that candidate fails, lmux moves on to the next option. A request fails only after every candidate has failed.

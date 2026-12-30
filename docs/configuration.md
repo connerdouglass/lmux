@@ -1,3 +1,8 @@
+---
+title: Configuration reference
+description: lmux config syntax—upstreams, models, maps, and validation.
+---
+
 # Configuration reference
 
 A config file is a list of declarations. Declaration order does not matter: models may refer to names defined later in the file. Comments start with `#` or `//`.

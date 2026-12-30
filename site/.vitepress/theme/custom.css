@@ -1,0 +1,46 @@
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap");
+
+:root {
+  --vp-c-brand-1: #0d9488;
+  --vp-c-brand-2: #0f766e;
+  --vp-c-brand-3: #115e59;
+  --vp-c-brand-soft: rgba(13, 148, 136, 0.14);
+  --vp-font-family-base: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --vp-font-family-mono: "IBM Plex Mono", ui-monospace, "Cascadia Code", monospace;
+}
+
+.dark {
+  --vp-c-brand-1: #2dd4bf;
+  --vp-c-brand-2: #14b8a6;
+  --vp-c-brand-3: #0d9488;
+  --vp-c-brand-soft: rgba(45, 212, 191, 0.12);
+}
+
+.VPHero .tagline {
+  font-size: 1.125rem;
+  line-height: 1.65;
+  max-width: 42rem;
+}
+
+.VPHome .VPHomeFeatures + .vp-doc {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0 24px 64px;
+}
+
+.VPHome .VPHomeFeatures + .vp-doc h2 {
+  border-top: none;
+  padding-top: 0;
+  font-size: 1.5rem;
+  margin-top: 0;
+}
+
+@media (max-width: 767px) {
+  .VPHero .name {
+    font-size: 2.25rem;
+  }
+
+  .VPHero .text {
+    font-size: 1.25rem;
+  }
+}
