@@ -114,6 +114,17 @@ func RegisterBuiltins(registry *Registry) error {
 		},
 
 		{
+			Name:        "limit",
+			Description: "Cap concurrent in-flight requests for a model.",
+			Params: []Parameter{
+				{Name: "model", Type: TypeModel},
+				{Name: "max", Type: TypeNumber},
+			},
+			Returns: TypeModel,
+			Compile: compileLimit,
+		},
+
+		{
 			Name:        "override",
 			Description: "Override fields in the request payload sent upstream.",
 			Params: []Parameter{
@@ -197,6 +208,28 @@ func modelCombinator(
 			}, nil
 		},
 	}
+}
+
+func compileLimit(args []Value) (Value, error) {
+	model, err := AsModel(args[0])
+	if err != nil {
+		return nil, err
+	}
+
+	max, err := AsNumber(args[1])
+	if err != nil {
+		return nil, err
+	}
+
+	if max != float64(int64(max)) || max < 1 {
+		return nil, fmt.Errorf(
+			"limit concurrency must be a positive whole number",
+		)
+	}
+
+	return ModelValue{
+		Model: routing.Limit(model, int(max)),
+	}, nil
 }
 
 func compileHealthy(args []Value) (Value, error) {

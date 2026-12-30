@@ -16,8 +16,19 @@ When a routing combinator tries a candidate and that candidate fails, lmux moves
 | `match(key, cases)` | Returns the value in `cases` whose key equals `key`. Every case must have the same type. |
 | `classify(classifier, rules, fallback?)` | Asks `classifier` which rule best matches the conversation, then serves the request with that rule's model. |
 | `label(name, model)` | Attaches a label used in logs and metrics for the wrapped model. |
+| `limit(model, n)` | Serves at most `n` concurrent requests through `model`. `n` must be a positive whole number. |
 
-`priority`, `random`, `race`, and `loaded` require at least one model. `healthy` requires a positive duration. `classify` requires at least one rule; an optional third argument is the fallback model when classification fails or returns an unknown label.
+`priority`, `random`, `race`, and `loaded` require at least one model. `healthy` requires a positive duration. `classify` requires at least one rule; an optional third argument is the fallback model when classification fails or returns an unknown label. `limit` rejects non-integer or non-positive values at compile time.
+
+### `limit` concurrency slots
+
+`limit` counts **in-flight requests**, not queued work. When `n` slots are already occupied, `limit` returns immediately with a concurrency error so parent combinators such as `priority` can try the next candidate. There is no waiting queue.
+
+A slot is taken at the start of `Invoke` on the wrapped model and stays held until the response body is fully closed. That includes the server streaming the upstream response to the client: the slot is not released when headers arrive or when the first tokens are written. If `Invoke` returns an error, or a response with no body, the slot is released before `Invoke` returns.
+
+Health checks (`Ping`), loaded probes, and startup do **not** take slots. Hitting the concurrency limit does not mark a model unhealthy, including when `limit` is nested inside `healthy` or wraps a `healthy` model.
+
+A named model wrapped once in `limit` and referenced from several public models shares one counter across those references, because named models compile to a single instance. Two separate `limit(...)` expressions in source, even around the same upstream model, are independent limits.
 
 ## Logical helpers
 

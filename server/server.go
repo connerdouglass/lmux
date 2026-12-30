@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -308,6 +309,51 @@ func serveModel(
 	logger := logging.FromContext(req.Context())
 	logger.Debug("routing chat completion")
 
+	writer := &responseLifecycle{ResponseWriter: w}
+
+	var resp *http.Response
+	defer func() {
+		var panicValue any
+
+		if resp != nil && resp.Body != nil {
+			func() {
+				defer func() {
+					if p := recover(); p != nil {
+						panicValue = p
+					}
+				}()
+				_ = resp.Body.Close()
+			}()
+		}
+
+		if p := recover(); p != nil {
+			panicValue = p
+		}
+
+		if panicValue == nil {
+			return
+		}
+
+		if isAbortPanic(panicValue) {
+			panic(http.ErrAbortHandler)
+		}
+
+		logger.Error("panic serving chat completion",
+			"panic", panicValue,
+			"stack", string(debug.Stack()),
+		)
+
+		if writer.headersSent {
+			panic(http.ErrAbortHandler)
+		}
+
+		writeAPIError(writer, http.StatusInternalServerError, APIError{
+			Message: "An internal server error occurred.",
+			Type:    "server_error",
+			Code:    "internal_error",
+		})
+	}()
+
 	resp, err := model.Invoke(req)
 	if err != nil {
 		status, apiError := classifyInvocationError(err)
@@ -316,34 +362,69 @@ func serveModel(
 			"code", apiError.Code,
 			"error", err,
 		)
-		writeInvocationError(w, req, err)
+		writeInvocationError(writer, req, err)
 		return
 	}
-
-	defer func() { _ = resp.Body.Close() }()
 
 	// Production code should filter hop-by-hop headers.
 	for key, values := range resp.Header {
 		for _, value := range values {
-			w.Header().Add(key, value)
+			writer.Header().Add(key, value)
 		}
 	}
 
-	w.WriteHeader(resp.StatusCode)
+	writer.WriteHeader(resp.StatusCode)
 
 	if strings.HasPrefix(
 		resp.Header.Get("Content-Type"),
 		"text/event-stream",
 	) {
-		if err := streamResponse(w, resp.Body); err != nil {
+		if err := streamResponse(writer, resp.Body); err != nil {
 			logger.Warn("stream interrupted", "error", err)
 		}
 		return
 	}
 
-	if _, err := io.Copy(w, resp.Body); err != nil {
+	if _, err := io.Copy(writer, resp.Body); err != nil {
 		logger.Warn("response copy interrupted", "error", err)
 	}
+}
+
+// responseLifecycle tracks whether response headers were committed so panics
+// after streaming has started do not send a second HTTP response.
+type responseLifecycle struct {
+	http.ResponseWriter
+	headersSent bool
+}
+
+func (w *responseLifecycle) WriteHeader(status int) {
+	w.headersSent = true
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *responseLifecycle) Write(p []byte) (int, error) {
+	if !w.headersSent {
+		w.headersSent = true
+	}
+	return w.ResponseWriter.Write(p)
+}
+
+func (w *responseLifecycle) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
+func (w *responseLifecycle) Flush() {
+	if flusher, ok := w.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
+}
+
+func isAbortPanic(p any) bool {
+	if p == http.ErrAbortHandler {
+		return true
+	}
+	err, ok := p.(error)
+	return ok && errors.Is(err, http.ErrAbortHandler)
 }
 
 func requestErrorLevel(status int) slog.Level {

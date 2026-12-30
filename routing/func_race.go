@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
+	"runtime/debug"
 
 	"github.com/connerdouglass/lmux/logging"
 )
@@ -64,10 +66,26 @@ func (rm *raceModel) Invoke(req *http.Request) (*http.Response, error) {
 		cancels[i] = cancel
 
 		go func() {
-			res, err := model.Invoke(req.WithContext(ctx))
-			if err == nil {
-				res, err = awaitFirstToken(res)
-			}
+			var res *http.Response
+			var err error
+
+			func() {
+				defer func() {
+					if p := recover(); p != nil {
+						slog.Error("panic in race candidate",
+							"index", i,
+							"panic", p,
+							"stack", string(debug.Stack()),
+						)
+						err = fmt.Errorf("race candidate %d panic: %v", i, p)
+					}
+				}()
+
+				res, err = model.Invoke(req.WithContext(ctx))
+				if err == nil {
+					res, err = awaitFirstToken(res)
+				}
+			}()
 
 			select {
 			case results <- invokeResult{
@@ -79,8 +97,8 @@ func (rm *raceModel) Invoke(req *http.Request) (*http.Response, error) {
 
 			case <-done:
 				// The race has already ended.
-				if res != nil && res.Body != nil {
-					_ = res.Body.Close()
+				if res != nil {
+					CloseBody(res.Body)
 				}
 			}
 		}()
@@ -106,8 +124,8 @@ func (rm *raceModel) Invoke(req *http.Request) (*http.Response, error) {
 				return result.res, nil
 			}
 
-			if result.res != nil && result.res.Body != nil {
-				_ = result.res.Body.Close()
+			if result.res != nil {
+				CloseBody(result.res.Body)
 			}
 
 			cancels[result.index]()
