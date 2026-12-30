@@ -44,14 +44,14 @@ func (hm *healthyModel) Startup(ctx context.Context) error {
 		for {
 			select {
 			case <-ctx.Done():
-				fmt.Println("ctx done")
 				return
 			case <-time.After(interval):
 				interval = hm.interval
 			}
 
-			// Ping the model
-			newHealthy, err := hm.model.Ping(ctx)
+			pingCtx, cancel := healthCheckContext(ctx)
+			newHealthy, err := hm.model.Ping(pingCtx)
+			cancel()
 			if err != nil {
 				slog.Warn("health check failed",
 					"interval", hm.interval,
@@ -95,6 +95,12 @@ func (hm *healthyModel) Ping(ctx context.Context) (bool, error) {
 }
 
 func (hm *healthyModel) Loaded(ctx context.Context) (bool, error) {
+	hm.healthyMut.RLock()
+	healthy := hm.healthy
+	hm.healthyMut.RUnlock()
+	if !healthy {
+		return false, nil
+	}
 	return hm.model.Loaded(ctx)
 }
 
