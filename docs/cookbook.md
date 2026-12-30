@@ -32,7 +32,7 @@ public model assistant = priority(
 | PC off or LAN drop (TCP never completes) | Without `healthy`, each chat could sit on the default HTTP dial timeout (~30s on this stack) before cloud runs. Wrapping local in `healthy` skips local while health is down so cloud is tried immediately. |
 | Both fail | OpenAI-style error back to the client. |
 
-**Health checks (local only; do not wrap API-key cloud upstreams in `healthy` until upstream pings send the key).** On startup, local is treated as down until the first ping succeeds. Pings use the same HTTP client as chat requests—no shorter ping-specific timeout—so a black-holed host can take ~30s per ping to fail. While local is marked down, chats skip straight to cloud; every `10s` a new ping can mark local up again. A failed chat can also mark local down until the next successful ping.
+**Health checks.** On startup, local is treated as down until the first ping succeeds. Pings use the same HTTP client as chat requests—no shorter ping-specific timeout—so a black-holed host can take ~30s per ping to fail. While local is marked down, chats skip straight to cloud; every `10s` a new ping can mark local up again. A failed chat can also mark local down until the next successful ping.
 
 **Tradeoff.** Right after lmux starts, local stays skipped until the first ping finishes—brief cloud-only window even if Ollama is ready. Slow but healthy local still serves the full response once chosen (no mid-stream switch).
 
