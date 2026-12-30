@@ -6,12 +6,92 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
+  binaries:
+    name: Binary (${{ matrix.artifact }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+            artifact: linux-amd64
+          - goos: linux
+            goarch: arm64
+            artifact: linux-arm64
+          - goos: darwin
+            goarch: amd64
+            artifact: darwin-amd64
+          - goos: darwin
+            goarch: arm64
+            artifact: darwin-arm64
+          - goos: windows
+            goarch: amd64
+            artifact: windows-amd64
+          - goos: windows
+            goarch: arm64
+            artifact: windows-arm64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build and package
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+        run: |
+          set -euo pipefail
+          version="${{ github.event.release.tag_name }}"
+          version="${version#v}"
+          artifact="${{ matrix.artifact }}"
+          ext=""
+          if [ "$GOOS" = windows ]; then
+            ext=".exe"
+          fi
+          go build -trimpath -ldflags="-s -w" -o "lmux${ext}" ./cmd
+          archive="lmux_${version}_${artifact}"
+          if [ "$GOOS" = windows ]; then
+            zip "${archive}.zip" "lmux${ext}"
+          else
+            tar czf "${archive}.tar.gz" "lmux${ext}"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: lmux_*_${{ matrix.artifact }}.*
+
+  release-assets:
+    name: Attach binaries and checksums
+    needs: binaries
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Write checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum lmux_* > SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/lmux_*
+            dist/SHA256SUMS
+
   docker:
     name: Push image to GHCR
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
@@ -32,5 +112,6 @@ jobs:
         with:
           context: .
           push: true
+          platforms: linux/amd64,linux/arm64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
