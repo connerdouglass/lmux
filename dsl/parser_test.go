@@ -104,3 +104,36 @@ func TestParseMapRejectsUnquotedKeys(t *testing.T) {
 		t.Fatal("expected parse error for unquoted map key")
 	}
 }
+
+func TestParseUpstreamModelRequiresQuotes(t *testing.T) {
+	config, err := ParseConfig(strings.NewReader(`model local = ollama["qwen3.5"]`))
+	if err != nil {
+		t.Fatalf("parse failed: %v", err)
+	}
+	ref := config.Declarations[0].Model.Expr.Upstream
+	if ref == nil || ref.Upstream != "ollama" || ref.Model != "qwen3.5" {
+		t.Fatalf("expected quoted upstream ref, got %#v", ref)
+	}
+}
+
+func TestParseUpstreamModelRejectsUnquotedName(t *testing.T) {
+	_, err := ParseConfig(strings.NewReader(`model local = ollama[some-model]`))
+	if err == nil {
+		t.Fatal("expected parse error for unquoted upstream model name")
+	}
+	want := `use ollama["some-model"] instead of ollama[some-model]`
+	if !strings.Contains(err.Error(), want) {
+		t.Fatalf("expected error containing %q, got %v", want, err)
+	}
+}
+
+func TestParseUpstreamModelRejectsUnquotedSpecialName(t *testing.T) {
+	_, err := ParseConfig(strings.NewReader(`model local = ollama[qwen2.5:7b]`))
+	if err == nil {
+		t.Fatal("expected parse error for unquoted upstream model name with special characters")
+	}
+	want := `use ollama["qwen2.5:7b"] instead of ollama[qwen2.5:7b]`
+	if !strings.Contains(err.Error(), want) {
+		t.Fatalf("expected error containing %q, got %v", want, err)
+	}
+}
