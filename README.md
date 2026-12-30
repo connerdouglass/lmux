@@ -1,24 +1,14 @@
 # lmux
 
-lmux is an OpenAI-compatible model router. It sits in front of one or more upstream providers, exposes a small set of public model names, and decides which backend should handle each request.
+**A programmable LLM gateway for local and cloud inference.**
 
-You describe that routing in a configuration file. Upstreams are OpenAI-style HTTP APIs such as OpenAI itself or a local Ollama server. Public models are expressions built from those upstreams and a handful of combinators: try backends in order, shuffle them, race them, or skip a backend that recently failed a health check.
+Define how your models are selected, load-balanced, and recovered from failures using a composable, declarative routing language.
 
-Clients talk to lmux the same way they would talk to OpenAI:
-
-- `GET /v1/models`
-- `GET /v1/models/{model}`
-- `POST /v1/chat/completions`
-
-The server listens on `0.0.0.0:9991`. Streaming responses are forwarded as server-sent events.
-
-## Quick start
-
-Create `lmux.conf`:
+Hybrid setups usually need more than a static upstream URL: try the gaming PC first, fall back to a laptop or cloud API when it is down, spread work across GPUs, or skip a node that is still loading a model. lmux is an OpenAI-compatible HTTP proxy you configure with routing expressions instead of a pile of imperative rules. If you have outgrown fixed proxy tables but do not need a full provider framework, it is a programmable alternative to tools such as [LiteLLM](https://github.com/BerriAI/litellm)—not a feature-for-feature replacement.
 
 ```conf
 upstream ollama {
-    baseurl = "http://localhost:11434/v1"
+    baseurl = "http://host.docker.internal:11434/v1"
     apikey = ""
 }
 
@@ -28,228 +18,162 @@ upstream openai {
 }
 
 public model assistant = priority(
-    ollama["qwen3.5"],
-    openai["gpt-6-luna"],
+    healthy(ollama["qwen2.5:7b"], 10s),
+    openai["gpt-4o-mini"],
 )
 ```
 
-Then validate and run it:
+Clients call lmux like any OpenAI API: one stable model name (`assistant` above), while lmux picks the upstream, rewrites the model field, and tries the next candidate when one fails.
 
-```sh
-export OPENAI_API_KEY=sk-...
+## Quick start (Docker)
 
-lmux validate
-lmux serve
-```
+You need [Docker](https://docs.docker.com/get-docker/) and an OpenAI-compatible upstream on the host (for example [Ollama](https://ollama.com/) on port `11434`). Cloud fallback is optional; see [local-only](#local-only-no-cloud) below.
 
-Both commands read `lmux.conf` by default. Pass `--config` to use another file:
-
-```sh
-lmux serve --config ./some/other/file.conf
-```
-
-`validate` parses and compiles the file, then prints the environment variables it needs. `serve` loads the same file, starts health checks, and begins accepting requests.
-
-Logs go to stderr. The default level is `info`. Use `--log-level` or `LMUX_LOG_LEVEL` to choose `debug`, `info`, `warn`, or `error`. Use `--log-format json` or `LMUX_LOG_FORMAT=json` for JSON logs.
-
-```sh
-lmux serve --log-level debug
-lmux serve --log-level warn --log-format json
-```
-
-## Configuration language
-
-A config file is a list of declarations. Declaration order does not matter: models may refer to names defined later in the file. Comments start with `#` or `//`.
-
-### Upstreams
-
-An upstream is a named OpenAI-compatible API:
+**1. Create `lmux.conf` in your working directory:**
 
 ```conf
 upstream ollama {
-    baseurl = "http://localhost:11434"
+    baseurl = "http://host.docker.internal:11434/v1"
     apikey = ""
 }
 
 upstream openai {
-    baseurl = "https://api.openai.com"
+    baseurl = "https://api.openai.com/v1"
     apikey = env.OPENAI_API_KEY
 }
+
+public model assistant = priority(
+    ollama["qwen2.5:7b"],
+    openai["gpt-4o-mini"],
+)
 ```
 
-`baseurl` is required and must be an `http` or `https` URL with a hostname. `apikey` is optional. When it is set, lmux sends it as `Authorization: Bearer …`. Use `env.NAME` to read a value from the environment so secrets stay out of the file.
+Use a model name you have pulled in Ollama (`ollama pull qwen2.5:7b`). Upstream model references must use a quoted name (for example `ollama["qwen2.5:7b"]`, not `ollama[qwen2.5:7b]`).
 
-Refer to a model on an upstream with `upstream["model-name"]`. The model name must be a quoted string (for example `ollama["qwen2.5:7b"]`, not `ollama[qwen2.5:7b]`).
+**2. Validate the published image:**
 
-### Models
-
-A model binds a name to an expression. Prefix the declaration with `public` to expose it through the HTTP API. Private models are useful as reusable building blocks:
-
-```conf
-model local = ollama["qwen3.5"]
-model remote = openai["gpt-6-luna"]
-
-public model assistant = priority(local, remote)
+```sh
+docker run --rm -v "$PWD/lmux.conf:/lmux.conf:ro" \
+  ghcr.io/connerdouglass/lmux:latest validate
 ```
 
-Expressions can be:
+**3. Run lmux**
 
-- an upstream model, such as `ollama["qwen3.5"]`
-- a named model, such as `local`
-- a function call, such as `priority(local, remote)`
-- a string, number, duration, boolean, environment variable, or request field
-- a map of string keys to values
+**Docker Desktop (macOS/Windows)** — host port publishing is enough; Ollama on the host is reachable at `host.docker.internal`:
 
-### Maps
+```sh
+docker run --rm -p 9991:9991 -p 9992:9992 \
+  -v "$PWD/lmux.conf:/lmux.conf:ro" \
+  -e OPENAI_API_KEY \
+  --add-host=host.docker.internal:host-gateway \
+  ghcr.io/connerdouglass/lmux:latest
+```
 
-A map groups values under string keys:
+**Linux with Ollama on the host** — a normal Ollama install listens on `127.0.0.1:11434` only ([Ollama FAQ](https://docs.ollama.com/faq)). Traffic from a bridge-networked container to `host.docker.internal` or the docker bridge IP never hits that socket, so the quickstart commands above will not reach Ollama until you change how Ollama or lmux is networked.
+
+Pick one:
+
+| Approach | `lmux.conf` `baseurl` | `docker run` |
+| --- | --- | --- |
+| **Host network (keeps Ollama on localhost)** | `http://127.0.0.1:11434/v1` | Add `--network host` (do not publish `-p 9991:9991`; lmux binds the host’s `9991`/`9992` directly) |
+| **Expose Ollama on all interfaces** | `http://host.docker.internal:11434/v1` (unchanged) | Same as Docker Desktop (`-p` and `--add-host=host.docker.internal:host-gateway`) after configuring Ollama |
+
+For **host network**, change the `baseurl` line, then:
+
+```sh
+docker run --rm --network host \
+  -v "$PWD/lmux.conf:/lmux.conf:ro" \
+  -e OPENAI_API_KEY \
+  ghcr.io/connerdouglass/lmux:latest
+```
+
+For **exposed Ollama**, set `OLLAMA_HOST=0.0.0.0:11434` on the Ollama service and restart it ([Linux systemd steps](https://docs.ollama.com/faq#setting-environment-variables-on-linux)). Ollama then accepts connections from Docker and from other machines on your LAN—use only on networks you trust.
+
+### Local-only (no cloud)
+
+Use a config with no `openai` upstream and no `OPENAI_API_KEY`:
 
 ```conf
-{
-    "key" => value,
-    "another" => value,
+upstream ollama {
+    baseurl = "http://127.0.0.1:11434/v1"
+    apikey = ""
 }
+
+public model assistant = ollama["qwen2.5:7b"]
 ```
 
-Keys must be quoted strings. Values can be any expression, including nested maps, models, and function calls. Trailing commas are allowed, and `{}` is an empty map. Duplicate keys are a compile error.
+On Linux with default Ollama binding, run with `--network host` as above. On Docker Desktop, use `host.docker.internal` in `baseurl` and the published-port `docker run` from step 3.
 
-### Routing functions
+Logs go to stderr as JSON by default. With bridge networking, the API is on `localhost:9991`; with `--network host`, the same ports on the host.
 
-| Function | Behavior |
+**4. Send a request:**
+
+```sh
+curl -s http://localhost:9991/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "model": "assistant",
+    "messages": [{"role": "user", "content": "Say hello in one sentence."}]
+  }'
+```
+
+List public models with `curl -s http://localhost:9991/v1/models`.
+
+### Without Docker
+
+[Install Go](https://go.dev/dl/) 1.26+, clone this repository, and build:
+
+```sh
+go build -o lmux ./cmd
+export OPENAI_API_KEY=sk-...   # if your config references it
+./lmux validate
+./lmux serve
+```
+
+Use `localhost` in `baseurl` instead of `host.docker.internal` when lmux runs on the same machine as Ollama.
+
+## API compatibility
+
+lmux implements a subset of the OpenAI HTTP API:
+
+| Endpoint | Notes |
 | --- | --- |
-| `priority(models...)` | Tries models in the order written. The first successful response wins. |
-| `random(models...)` | Shuffles the models, then tries them in that order. |
-| `race(models...)` | Invokes every model at once. The first model to return response tokens wins, and the others are cancelled. |
-| `loaded(models...)` | Returns the first model that is already loaded in memory on its upstream. |
-| `healthy(model, interval)` | Periodically pings `model` and treats it as unavailable while the last check failed. A failed invoke also marks the model unhealthy until a later ping succeeds. |
-| `if(condition, then, else)` | Returns `then` when `condition` is true, otherwise `else`. Both branches must have the same type. |
-| `override(model, values)` | Sends `model` a request whose JSON payload has the keys in `values` replaced or added. |
-| `match(key, cases)` | Returns the value in `cases` whose key equals `key`. Every case must have the same type. |
-| `classify(classifier, rules, fallback?)` | Asks `classifier` which rule best matches the conversation, then serves the request with that rule's model. |
+| `GET /v1/models` | Lists `public` models from your config. |
+| `GET /v1/models/{model}` | Metadata for one public model. |
+| `POST /v1/chat/completions` | Non-streaming and streaming (`text/event-stream`) responses are proxied from the chosen upstream. |
+| `GET /models`, `GET /models/{model}`, `POST /chat/completions` | Same handlers without the `/v1` prefix. |
 
-`priority`, `random`, `race`, and `loaded` require at least one model. `healthy` takes a model and a duration such as `500ms`, `10s`, `1m`, or `1h`. `if` takes a boolean and two values of the same type; that type is also the type of the result. Boolean literals are `true` and `false`. `override` takes a model and a map of request fields. Map values may be strings, numbers, booleans, or nested maps. `request.endpoint` is the current request path, such as `/v1/chat/completions`. Expressions that do not depend on the request are resolved when the config is loaded.
+**Not supported today:** other OpenAI routes (for example `/v1/embeddings`, `/v1/responses`, `/v1/audio/*`), provider-specific features outside what your upstream exposes, and built-in API keys for lmux itself (upstream keys live in config via `apikey` / `env.*`).
 
-`loaded` asks an Ollama upstream for its running models with `GET /api/ps`, trimming a trailing `/v1` from `baseurl` first. If that endpoint returns `404`, the model is treated as loaded so cloud providers stay eligible.
+**Request handling:** lmux reads the JSON `model` field, selects the matching public model expression, rewrites `model` to the upstream model name, strips hop-by-hop headers, and replaces the caller's `Authorization` and `Cookie` with the upstream API key when configured. Unknown public models return `404`. If every routing candidate fails, the response is an OpenAI-style error (for example `503` when no backend is available, or `429` when backends were rate limited).
 
-`classify` sends the conversation to the classifier with a system prompt that lists the rule labels and asks for exactly one of them. If the classifier fails or returns a label that is not in the map, the optional fallback model serves the request.
+## Observability
 
-When a candidate fails, the combinator moves on to the next option. A request fails only after every candidate has failed.
+Prometheus metrics are served on port `9992` at `/metrics`. The default metric `lmux_model_healthy` reports health-check state per model label when you use `healthy(...)`.
 
-## Examples
+Logging uses the standard library `slog` on stderr. Set `--log-level` (`debug`, `info`, `warn`, `error`) or `LMUX_LOG_LEVEL`. Set `--log-format text` or `LMUX_LOG_FORMAT=text` for human-readable logs.
 
-Prefer a local machine, then fall back to a cloud model:
+## Documentation
 
-```conf
-public model assistant = priority(
-    ollama["qwen3.5"],
-    openai["gpt-6-luna"],
-)
-```
+- [Configuration reference](docs/configuration.md) — syntax, upstreams, models, maps
+- [Builtin functions](docs/functions.md) — `priority`, `race`, `classify`, `request.endpoint`, and others
+- [Examples](docs/examples.md) — multi-GPU, `loaded`, `classify`, and override recipes
 
-Spread load across two local GPUs, then fall back:
+[`docker-compose.example.yaml`](docker-compose.example.yaml) shows a minimal compose file using the same published image.
 
-```conf
-public model assistant = priority(
-    random(
-        gpu-nvidia["qwen3.5"],
-        gpu-amd["qwen3.5"],
-    ),
-    openai["gpt-6-luna"],
-)
-```
-
-Race two local backends so the faster one answers, then fall back through a laptop and a cloud model:
-
-```conf
-public model junior-engineer = priority(
-    race(
-        gpu-nvidia["qwen3.5"],
-        gpu-amd["qwen3.5"],
-    ),
-    laptop["qwen3.5"],
-    openai["gpt-6-luna"],
-)
-```
-
-Prefer a local model only when it is already loaded, otherwise fall through:
-
-```conf
-public model assistant = priority(
-    loaded(
-        gpu-nvidia["qwen3.5"],
-        gpu-amd["qwen3.5"],
-    ),
-    openai["gpt-6-luna"],
-)
-```
-
-Keep a cached health status for a backend and refresh it every 10 seconds:
-
-```conf
-public model local = healthy(ollama["qwen3.5"], 10s)
-```
-
-Route by the kind of work in the conversation:
-
-```conf
-public model assistant = classify(
-    classifier,
-    {
-        "routine administrative tasks" => junior-local,
-        "software development" => senior-engineer,
-        "complex architectural decisions" => staff-engineer,
-    },
-    senior-engineer,
-)
-```
-
-Route by request path:
-
-```conf
-public model routed = match(
-    request.endpoint,
-    {
-        "/v1/responses" => staff-engineer,
-        "/v1/chat/completions" => senior-engineer,
-    },
-)
-```
-
-Force a lower temperature and token limit on the way upstream:
-
-```conf
-public model precise = override(
-    openai["gpt-6-luna"],
-    {
-        "temperature" => 0.2,
-        "max_tokens" => 1024,
-    },
-)
-```
-
-## Docker
+## Building the image locally
 
 ```sh
 docker build -t lmux .
-docker run --rm -p 9991:9991 \
-  -v "$PWD/lmux.conf:/lmux.conf:ro" \
-  -e OPENAI_API_KEY \
-  lmux
+docker run --rm -p 9991:9991 -v "$PWD/lmux.conf:/lmux.conf:ro" lmux
 ```
 
-The image runs `serve` by default and reads `/lmux.conf`. Pass another command or `--config` after the image name when needed:
+The image runs `serve` by default and reads `/lmux.conf`. Pass another command (for example `validate`) after the image name when needed:
 
 ```sh
 docker run --rm -v "$PWD/lmux.conf:/lmux.conf:ro" lmux validate
-docker run --rm -p 9991:9991 \
-  -v "$PWD/lmux.conf:/lmux.conf:ro" \
-  -e OPENAI_API_KEY \
-  -e LMUX_LOG_LEVEL=debug \
-  lmux
 ```
 
-## Request handling
+## License
 
-lmux uses the `model` field in the incoming JSON body to choose a public model. Before forwarding the request, it rewrites that field to the upstream model name, drops hop-by-hop headers, and replaces the caller's `Authorization` and `Cookie` headers with the upstream API key. `override` can replace or add other JSON fields on the request sent to a specific backend.
-
-If the requested public model does not exist, the API returns `404`. If every candidate fails, lmux returns an OpenAI-style error whose status reflects the failures, such as `429` when every backend was rate limited or `503` when none were available.
+lmux is licensed under the [Apache License, Version 2.0](LICENSE).

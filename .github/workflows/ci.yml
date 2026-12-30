@@ -9,6 +9,20 @@ permissions:
   contents: read
 
 jobs:
+  actionlint:
+    name: Lint workflows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run actionlint
+        run: |
+          set -euo pipefail
+          version=1.7.7
+          curl -fsSL -o actionlint.tgz \
+            "https://github.com/rhysd/actionlint/releases/download/v${version}/actionlint_${version}_linux_amd64.tar.gz"
+          tar xzf actionlint.tgz
+          ./actionlint -color
+
   lint:
     name: Lint
     runs-on: ubuntu-latest
@@ -49,6 +63,43 @@ jobs:
           go-version-file: go.mod
       - run: go build -trimpath -o lmux ./cmd
 
+  cross:
+    name: Cross-build (${{ matrix.id }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+            id: linux-amd64
+          - goos: linux
+            goarch: arm64
+            id: linux-arm64
+          - goos: darwin
+            goarch: amd64
+            id: darwin-amd64
+          - goos: darwin
+            goarch: arm64
+            id: darwin-arm64
+          - goos: windows
+            goarch: amd64
+            id: windows-amd64
+          - goos: windows
+            goarch: arm64
+            id: windows-arm64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Cross-compile
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+        run: go build -trimpath -ldflags="-s -w" -o /dev/null ./cmd
+
   docker:
     name: Docker
     runs-on: ubuntu-latest
@@ -59,4 +110,5 @@ jobs:
         with:
           context: .
           push: false
+          platforms: linux/amd64,linux/arm64
           tags: lmux:ci
