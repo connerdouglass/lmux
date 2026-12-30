@@ -57,7 +57,7 @@ func (m *openaiModel) Ping(ctx context.Context) (bool, error) {
 		"upstream_model", m.modelName,
 	)
 
-	url := fmt.Sprintf("%s/v1/models/%s", m.upstream.BaseURL, url.PathEscape(m.modelName))
+	url := fmt.Sprintf("%s/models/%s", m.upstream.BaseURL, url.PathEscape(m.modelName))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return false, fmt.Errorf("create request: %w", err)
