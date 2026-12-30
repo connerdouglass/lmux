@@ -121,7 +121,7 @@ Keys must be quoted strings. Values can be any expression, including nested maps
 | `random(models...)` | Shuffles the models, then tries them in that order. |
 | `race(models...)` | Invokes every model at once. The first model to return response tokens wins, and the others are cancelled. |
 | `loaded(models...)` | Returns the first model that is already loaded in memory on its upstream. |
-| `healthy(model, interval)` | Periodically pings `model` and treats it as unavailable while the last check failed. |
+| `healthy(model, interval)` | Periodically pings `model` and treats it as unavailable while the last check failed. A failed invoke also marks the model unhealthy until a later ping succeeds. |
 | `if(condition, then, else)` | Returns `then` when `condition` is true, otherwise `else`. Both branches must have the same type. |
 | `override(model, values)` | Sends `model` a request whose JSON payload has the keys in `values` replaced or added. |
 | `match(key, cases)` | Returns the value in `cases` whose key equals `key`. Every case must have the same type. |

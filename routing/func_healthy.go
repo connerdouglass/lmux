@@ -2,6 +2,7 @@ package routing
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -37,8 +38,6 @@ func (hm *healthyModel) Startup(ctx context.Context) error {
 		return fmt.Errorf("startup model %q: %w", hm.model.Label(), err)
 	}
 
-	lastHealthy := hm.healthy
-
 	var interval time.Duration
 
 	go func() {
@@ -60,27 +59,7 @@ func (hm *healthyModel) Startup(ctx context.Context) error {
 				)
 			}
 
-			// If the healthy value has changed, update it
-			if newHealthy != lastHealthy {
-				hm.healthyMut.Lock()
-				hm.healthy = newHealthy
-				hm.healthyMut.Unlock()
-				lastHealthy = newHealthy
-
-				slog.Info("health status changed",
-					"healthy", newHealthy,
-					"interval", hm.interval,
-				)
-			}
-
-			// Update the metrics
-			var metricValue float64
-			if newHealthy {
-				metricValue = 1
-			} else {
-				metricValue = 0
-			}
-			metrics.ModelHealthy.WithLabelValues(hm.model.Label()).Set(metricValue)
+			hm.setHealthy(newHealthy)
 		}
 	}()
 
@@ -98,7 +77,15 @@ func (hm *healthyModel) Invoke(req *http.Request) (*http.Response, error) {
 		)
 		return nil, ErrUnhealthy
 	}
-	return hm.model.Invoke(req)
+	res, err := hm.model.Invoke(req)
+	if err != nil && invokeIndicatesUnhealthy(req, err) {
+		logging.FromContext(req.Context()).Warn("marking model unhealthy after invoke error",
+			"error", err,
+			"interval", hm.interval,
+		)
+		hm.setHealthy(false)
+	}
+	return res, err
 }
 
 func (hm *healthyModel) Ping(ctx context.Context) (bool, error) {
@@ -109,4 +96,37 @@ func (hm *healthyModel) Ping(ctx context.Context) (bool, error) {
 
 func (hm *healthyModel) Loaded(ctx context.Context) (bool, error) {
 	return hm.model.Loaded(ctx)
+}
+
+func (hm *healthyModel) setHealthy(healthy bool) {
+	hm.healthyMut.Lock()
+	changed := hm.healthy != healthy
+	hm.healthy = healthy
+	hm.healthyMut.Unlock()
+
+	var metricValue float64
+	if healthy {
+		metricValue = 1
+	}
+	metrics.ModelHealthy.WithLabelValues(hm.model.Label()).Set(metricValue)
+
+	if changed {
+		slog.Info("health status changed",
+			"healthy", healthy,
+			"interval", hm.interval,
+		)
+	}
+}
+
+func invokeIndicatesUnhealthy(req *http.Request, err error) bool {
+	if errors.Is(err, context.Canceled) || errors.Is(req.Context().Err(), context.Canceled) {
+		return false
+	}
+
+	var upstreamErr *UpstreamError
+	if errors.As(err, &upstreamErr) {
+		return upstreamErr.Retryable()
+	}
+
+	return true
 }
