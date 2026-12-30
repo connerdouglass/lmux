@@ -184,7 +184,9 @@ func (s *server) runPrometheusServer(ctx context.Context, addr string) error {
 	// Close the server when the context is cancelled
 	go func() {
 		<-ctx.Done()
-		server.Close()
+		if err := server.Close(); err != nil {
+			slog.Error("prometheus server close failed", "error", err)
+		}
 	}()
 
 	// Run the server
