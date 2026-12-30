@@ -7,29 +7,64 @@ import (
 	"github.com/connerdouglass/lmux/routing"
 )
 
-type Type uint8
+type typeKind uint8
 
 const (
-	TypeInvalid Type = iota
-	TypeModel
-	TypeString
-	TypeNumber
-	TypeDuration
-	TypeBool
+	kindInvalid typeKind = iota
+	kindModel
+	kindString
+	kindNumber
+	kindDuration
+	kindBool
+	kindMap
+	kindGeneric
 )
 
+// Type is either a concrete value type or a generic type variable.
+type Type struct {
+	kind typeKind
+	name string
+}
+
+var (
+	TypeInvalid  Type
+	TypeModel    = Type{kind: kindModel}
+	TypeString   = Type{kind: kindString}
+	TypeNumber   = Type{kind: kindNumber}
+	TypeDuration = Type{kind: kindDuration}
+	TypeBool     = Type{kind: kindBool}
+	TypeMap      = Type{kind: kindMap}
+)
+
+// Generic returns a type variable. Parameters that share a variable
+// must receive the same concrete type.
+func Generic(name string) Type {
+	return Type{kind: kindGeneric, name: name}
+}
+
+func (t Type) IsGeneric() bool {
+	return t.kind == kindGeneric
+}
+
 func (t Type) String() string {
-	switch t {
-	case TypeModel:
+	switch t.kind {
+	case kindModel:
 		return "model"
-	case TypeString:
+	case kindString:
 		return "string"
-	case TypeNumber:
+	case kindNumber:
 		return "number"
-	case TypeDuration:
+	case kindDuration:
 		return "duration"
-	case TypeBool:
+	case kindBool:
 		return "bool"
+	case kindMap:
+		return "map"
+	case kindGeneric:
+		if t.name == "" {
+			return "invalid"
+		}
+		return t.name
 	default:
 		return "invalid"
 	}
@@ -61,11 +96,22 @@ type BoolValue bool
 
 func (BoolValue) Type() Type { return TypeBool }
 
+type MapValue map[string]Value
+
+func (MapValue) Type() Type { return TypeMap }
+
 func AsModel(v Value) (routing.Model, error) {
 	if model, ok := v.(ModelValue); ok {
 		return model.Model, nil
 	}
 	return nil, fmt.Errorf("expected model, got %s", v.Type())
+}
+
+func AsBool(v Value) (bool, error) {
+	if b, ok := v.(BoolValue); ok {
+		return bool(b), nil
+	}
+	return false, fmt.Errorf("expected bool, got %s", v.Type())
 }
 
 func AsString(v Value) (string, error) {
@@ -87,4 +133,11 @@ func AsDuration(v Value) (time.Duration, error) {
 		return time.Duration(d), nil
 	}
 	return 0, fmt.Errorf("expected duration, got %s", v.Type())
+}
+
+func AsMap(v Value) (MapValue, error) {
+	if m, ok := v.(MapValue); ok {
+		return m, nil
+	}
+	return nil, fmt.Errorf("expected map, got %s", v.Type())
 }

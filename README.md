@@ -97,6 +97,21 @@ Expressions can be:
 - an upstream model, such as `ollama["qwen3.5"]`
 - a named model, such as `local`
 - a function call, such as `priority(local, remote)`
+- a string, number, duration, boolean, or environment variable
+- a map of string keys to values
+
+### Maps
+
+A map groups values under string keys:
+
+```conf
+{
+    "key" => value,
+    "another" => value,
+}
+```
+
+Keys must be quoted strings. Values can be any expression, including nested maps, models, and function calls. Trailing commas are allowed, and `{}` is an empty map. Duplicate keys are a compile error.
 
 ### Routing functions
 
@@ -106,8 +121,10 @@ Expressions can be:
 | `random(models...)` | Shuffles the models, then tries them in that order. |
 | `race(models...)` | Invokes every model at once. The first successful response wins, and the others are cancelled. |
 | `healthy(model, interval)` | Periodically pings `model` and treats it as unavailable while the last check failed. |
+| `if(condition, then, else)` | Returns `then` when `condition` is true, otherwise `else`. Both branches must have the same type. |
+| `override(model, values)` | Sends `model` a request whose JSON payload has the keys in `values` replaced or added. |
 
-`priority`, `random`, and `race` require at least one model. `healthy` takes a model and a duration such as `500ms`, `10s`, `1m`, or `1h`.
+`priority`, `random`, and `race` require at least one model. `healthy` takes a model and a duration such as `500ms`, `10s`, `1m`, or `1h`. `if` takes a boolean and two values of the same type; that type is also the type of the result. Boolean literals are `true` and `false`. `override` takes a model and a map of request fields. Map values may be strings, numbers, booleans, or nested maps.
 
 When a candidate fails, the combinator moves on to the next option. A request fails only after every candidate has failed.
 
@@ -153,6 +170,18 @@ Keep a cached health status for a backend and refresh it every 10 seconds:
 public model local = healthy(ollama["qwen3.5"], 10s)
 ```
 
+Force a lower temperature and token limit on the way upstream:
+
+```conf
+public model precise = override(
+    openai["gpt-6-luna"],
+    {
+        "temperature" => 0.2,
+        "max_tokens" => 1024,
+    },
+)
+```
+
 ## Docker
 
 ```sh
@@ -176,6 +205,6 @@ docker run --rm -p 9991:9991 \
 
 ## Request handling
 
-lmux uses the `model` field in the incoming JSON body to choose a public model. Before forwarding the request, it rewrites that field to the upstream model name, drops hop-by-hop headers, and replaces the caller's `Authorization` and `Cookie` headers with the upstream API key.
+lmux uses the `model` field in the incoming JSON body to choose a public model. Before forwarding the request, it rewrites that field to the upstream model name, drops hop-by-hop headers, and replaces the caller's `Authorization` and `Cookie` headers with the upstream API key. `override` can replace or add other JSON fields on the request sent to a specific backend.
 
 If the requested public model does not exist, the API returns `404`. If every candidate fails, lmux returns an OpenAI-style error whose status reflects the failures, such as `429` when every backend was rate limited or `503` when none were available.

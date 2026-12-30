@@ -14,8 +14,9 @@ var configLexer = lexer.MustSimple([]lexer.SimpleRule{
 	{Name: "String", Pattern: `"(?:\\.|[^"\\])*"`},
 	{Name: "Duration", Pattern: `\d+(?:ms|s|m|h)\b`},
 	{Name: "Number", Pattern: `\d+(?:\.\d+)?`},
+	{Name: "Bool", Pattern: `\b(?:true|false)\b`},
 	{Name: "Ident", Pattern: `[a-zA-Z_][a-zA-Z0-9_-]*`},
-	{Name: "Punct", Pattern: `[{}\[\](),.=]`},
+	{Name: "Punct", Pattern: `=>|[{}\[\](),.=]`},
 })
 
 var parser = participle.MustBuild[Config](

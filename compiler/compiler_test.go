@@ -274,3 +274,466 @@ func TestCompilationErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestCompileMap(t *testing.T) {
+	var captured Value
+
+	registry := NewRegistry()
+	if err := RegisterBuiltins(registry); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := registry.Register(Function{
+		Name: "capture",
+		Params: []Parameter{
+			{Name: "value", Type: TypeMap},
+		},
+		Returns: TypeModel,
+		Compile: func(args []Value) (Value, error) {
+			captured = args[0]
+			return ModelValue{Model: &stubModel{}}, nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	compiler, err := New(Options{
+		Registry: registry,
+		UpstreamFactory: func(
+			upstream UpstreamConfig,
+			name string,
+		) (routing.Model, error) {
+			return &stubModel{
+				upstream: upstream.Name,
+				name:     name,
+			}, nil
+		},
+		LookupEnv: func(name string) (string, bool) {
+			if name == "TEST_API_KEY" {
+				return "test-secret", true
+			}
+
+			return "", false
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	config := parseSource(t, `
+		upstream ollama {
+			baseurl = "http://localhost:11434"
+		}
+
+		model local = ollama["qwen3.5"]
+
+		model routes = capture({
+			"label" => "primary",
+			"weight" => 1.5,
+			"timeout" => 10s,
+			"secret" => env.TEST_API_KEY,
+			"model" => local,
+			"nested" => {
+				"inner" => "value",
+			},
+		})
+	`)
+
+	if _, err := compiler.Compile(config); err != nil {
+		t.Fatal(err)
+	}
+
+	entries, err := AsMap(captured)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(entries) != 6 {
+		t.Fatalf("expected 6 map entries, got %d", len(entries))
+	}
+
+	label, err := AsString(entries["label"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if label != "primary" {
+		t.Fatalf("expected label %q, got %q", "primary", label)
+	}
+
+	weight, err := AsNumber(entries["weight"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if weight != 1.5 {
+		t.Fatalf("expected weight 1.5, got %v", weight)
+	}
+
+	timeout, err := AsDuration(entries["timeout"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if timeout.String() != "10s" {
+		t.Fatalf("expected timeout 10s, got %s", timeout)
+	}
+
+	secret, err := AsString(entries["secret"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if secret != "test-secret" {
+		t.Fatalf("expected resolved environment value, got %q", secret)
+	}
+
+	if _, err := AsModel(entries["model"]); err != nil {
+		t.Fatal(err)
+	}
+
+	nested, err := AsMap(entries["nested"])
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	inner, err := AsString(nested["inner"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inner != "value" {
+		t.Fatalf("expected nested value %q, got %q", "value", inner)
+	}
+}
+
+func TestCompileEmptyMap(t *testing.T) {
+	var captured Value
+
+	registry := NewRegistry()
+	if err := registry.Register(Function{
+		Name: "capture",
+		Params: []Parameter{
+			{Name: "value", Type: TypeMap},
+		},
+		Returns: TypeModel,
+		Compile: func(args []Value) (Value, error) {
+			captured = args[0]
+			return ModelValue{Model: &stubModel{}}, nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	compiler, err := New(Options{
+		Registry: registry,
+		UpstreamFactory: func(
+			upstream UpstreamConfig,
+			name string,
+		) (routing.Model, error) {
+			return &stubModel{}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	config := parseSource(t, `model empty = capture({})`)
+	if _, err := compiler.Compile(config); err != nil {
+		t.Fatal(err)
+	}
+
+	entries, err := AsMap(captured)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(entries) != 0 {
+		t.Fatalf("expected empty map, got %d entries", len(entries))
+	}
+}
+
+func TestCompileIf(t *testing.T) {
+	config := parseSource(t, `
+		upstream ollama {
+			baseurl = "http://localhost:11434"
+		}
+
+		model local = ollama["qwen3.5"]
+		model remote = ollama["gpt-example"]
+
+		public model primary = if(true, local, remote)
+		public model fallback = if(false, local, remote)
+	`)
+
+	program, err := newTestCompiler(t).Compile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if program.Models["primary"] != program.Models["local"] {
+		t.Fatal("if(true, ...) must return the then branch")
+	}
+
+	if program.Models["fallback"] != program.Models["remote"] {
+		t.Fatal("if(false, ...) must return the else branch")
+	}
+}
+
+func TestCompileIfNonModelValues(t *testing.T) {
+	var captured Value
+
+	registry := NewRegistry()
+	if err := RegisterBuiltins(registry); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := registry.Register(Function{
+		Name: "capture",
+		Params: []Parameter{
+			{Name: "value", Type: TypeString},
+		},
+		Returns: TypeModel,
+		Compile: func(args []Value) (Value, error) {
+			captured = args[0]
+			return ModelValue{Model: &stubModel{}}, nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	compiler, err := New(Options{
+		Registry: registry,
+		UpstreamFactory: func(
+			upstream UpstreamConfig,
+			name string,
+		) (routing.Model, error) {
+			return &stubModel{}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	config := parseSource(t, `model chosen = capture(if(false, "then", "else"))`)
+	if _, err := compiler.Compile(config); err != nil {
+		t.Fatal(err)
+	}
+
+	value, err := AsString(captured)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if value != "else" {
+		t.Fatalf("expected %q, got %q", "else", value)
+	}
+}
+
+func TestIfCompilationErrors(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name: "non-bool condition",
+			source: `
+				upstream ollama {
+					baseurl = "http://localhost:11434"
+				}
+
+				public model a = if("yes", ollama["qwen3.5"], ollama["gpt-example"])
+			`,
+			want: "expected bool, got string",
+		},
+		{
+			name: "mismatched branch types",
+			source: `
+				upstream ollama {
+					baseurl = "http://localhost:11434"
+				}
+
+				public model a = if(true, ollama["qwen3.5"], "fallback")
+			`,
+			want: "expected model, got string",
+		},
+		{
+			name: "if returning non-model",
+			source: `
+				public model a = if(true, "one", "two")
+			`,
+			want: "expected model, got string",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			config := parseSource(t, test.source)
+
+			_, err := newTestCompiler(t).Compile(config)
+
+			if err == nil {
+				t.Fatal("expected compilation error")
+			}
+
+			if !strings.Contains(err.Error(), test.want) {
+				t.Fatalf(
+					"expected error containing %q, got %q",
+					test.want, err.Error(),
+				)
+			}
+		})
+	}
+}
+
+func TestMapCompilationErrors(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name: "map used as model",
+			source: `
+				public model a = {
+					"key" => "value",
+				}
+			`,
+			want: "expected model, got map",
+		},
+		{
+			name: "duplicate map key",
+			source: `
+				model a = priority({
+					"key" => "one",
+					"key" => "two",
+				})
+			`,
+			want: `duplicate map key "key"`,
+		},
+		{
+			name: "map passed where model expected",
+			source: `
+				public model a = priority({
+					"key" => "value",
+				})
+			`,
+			want: "expected model, got map",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			config := parseSource(t, test.source)
+
+			_, err := newTestCompiler(t).Compile(config)
+
+			if err == nil {
+				t.Fatal("expected compilation error")
+			}
+
+			if !strings.Contains(err.Error(), test.want) {
+				t.Fatalf(
+					"expected error containing %q, got %q",
+					test.want, err.Error(),
+				)
+			}
+		})
+	}
+}
+
+func TestCompileOverride(t *testing.T) {
+	config := parseSource(t, `
+		upstream ollama {
+			baseurl = "http://localhost:11434"
+		}
+
+		public model precise = override(
+			ollama["qwen3.5"],
+			{
+				"temperature" => 0.2,
+				"stream" => false,
+				"user" => "lmux",
+				"metadata" => {
+					"source" => "config",
+				},
+			},
+		)
+	`)
+
+	program, err := newTestCompiler(t).Compile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, exists := program.PublicModels["precise"]; !exists {
+		t.Fatal("expected override model to compile")
+	}
+}
+
+func TestOverrideCompilationErrors(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name: "override requires a model",
+			source: `
+				public model a = override("nope", {})
+			`,
+			want: "expected model, got string",
+		},
+		{
+			name: "override requires a map",
+			source: `
+				upstream ollama {
+					baseurl = "http://localhost:11434"
+				}
+
+				public model a = override(ollama["qwen3.5"], "nope")
+			`,
+			want: "expected map, got string",
+		},
+		{
+			name: "override rejects duration values",
+			source: `
+				upstream ollama {
+					baseurl = "http://localhost:11434"
+				}
+
+				public model a = override(ollama["qwen3.5"], {
+					"timeout" => 10s,
+				})
+			`,
+			want: "cannot use duration in a request override",
+		},
+		{
+			name: "override rejects model values",
+			source: `
+				upstream ollama {
+					baseurl = "http://localhost:11434"
+				}
+
+				public model a = override(ollama["qwen3.5"], {
+					"fallback" => ollama["qwen3.5"],
+				})
+			`,
+			want: "cannot use model in a request override",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			config := parseSource(t, test.source)
+
+			_, err := newTestCompiler(t).Compile(config)
+
+			if err == nil {
+				t.Fatal("expected compilation error")
+			}
+
+			if !strings.Contains(err.Error(), test.want) {
+				t.Fatalf(
+					"expected error containing %q, got %q",
+					test.want, err.Error(),
+				)
+			}
+		})
+	}
+}

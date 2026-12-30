@@ -322,6 +322,9 @@ func (c *compilation) compileExpression(
 	}
 
 	switch {
+	case expr.Map != nil:
+		return c.compileMap(expr.Map)
+
 	case expr.Call != nil:
 		return c.compileCall(expr.Call)
 
@@ -361,9 +364,35 @@ func (c *compilation) compileExpression(
 	case expr.Number != nil:
 		return NumberValue(*expr.Number), nil
 
+	case expr.Bool != nil:
+		return BoolValue(*expr.Bool == "true"), nil
+
 	default:
 		return nil, fmt.Errorf("invalid expression")
 	}
+}
+
+func (c *compilation) compileMap(m *dsl.Map) (Value, error) {
+	entries := make(MapValue, len(m.Entries))
+
+	for _, entry := range m.Entries {
+		if entry == nil {
+			return nil, fmt.Errorf("nil map entry")
+		}
+
+		if _, exists := entries[entry.Key]; exists {
+			return nil, fmt.Errorf("duplicate map key %q", entry.Key)
+		}
+
+		value, err := c.compileExpression(entry.Value)
+		if err != nil {
+			return nil, fmt.Errorf("map key %q: %w", entry.Key, err)
+		}
+
+		entries[entry.Key] = value
+	}
+
+	return entries, nil
 }
 
 func (c *compilation) compileCall(call *dsl.FunctionCall) (Value, error) {

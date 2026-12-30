@@ -27,6 +27,63 @@ func RegisterBuiltins(registry *Registry) error {
 		),
 
 		{
+			Name:        "if",
+			Description: "Conditionally choose a value.",
+			Params: []Parameter{
+				{Name: "condition", Type: TypeBool},
+				{Name: "then", Type: Generic("T")},
+				{Name: "else", Type: Generic("T")},
+			},
+			Returns: Generic("T"),
+			Compile: compileIf,
+		},
+
+		{
+			Name:        "and",
+			Description: "Logical AND.",
+			Variadic: &VariadicParameter{
+				Name: "models",
+				Type: TypeBool,
+				Min:  1,
+			},
+			Returns: TypeBool,
+			Compile: compileAnd,
+		},
+
+		{
+			Name:        "eq",
+			Description: "Check if two values are equal.",
+			Params: []Parameter{
+				{Name: "a", Type: Generic("T")},
+				{Name: "b", Type: Generic("T")},
+			},
+			Returns: TypeBool,
+			Compile: compileEq,
+		},
+
+		{
+			Name:        "or",
+			Description: "Logical OR.",
+			Variadic: &VariadicParameter{
+				Name: "models",
+				Type: TypeBool,
+				Min:  1,
+			},
+			Returns: TypeBool,
+			Compile: compileOr,
+		},
+
+		{
+			Name:        "not",
+			Description: "Logical NOT.",
+			Params: []Parameter{
+				{Name: "condition", Type: TypeBool},
+			},
+			Returns: TypeBool,
+			Compile: compileNot,
+		},
+
+		{
 			Name: "healthy",
 			Description: "Exclude a model when its cached " +
 				"health status is unhealthy.",
@@ -47,6 +104,17 @@ func RegisterBuiltins(registry *Registry) error {
 			},
 			Returns: TypeModel,
 			Compile: compileLabel,
+		},
+
+		{
+			Name:        "override",
+			Description: "Override fields in the request payload sent upstream.",
+			Params: []Parameter{
+				{Name: "model", Type: TypeModel},
+				{Name: "values", Type: TypeMap},
+			},
+			Returns: TypeModel,
+			Compile: compileOverride,
 		},
 	}
 
@@ -129,4 +197,125 @@ func compileLabel(args []Value) (Value, error) {
 	return ModelValue{
 		Model: routing.Label(label, model),
 	}, nil
+}
+
+func compileOverride(args []Value) (Value, error) {
+	model, err := AsModel(args[0])
+	if err != nil {
+		return nil, err
+	}
+
+	values, err := AsMap(args[1])
+	if err != nil {
+		return nil, err
+	}
+
+	overrides, err := jsonMap(values)
+	if err != nil {
+		return nil, err
+	}
+
+	return ModelValue{
+		Model: routing.Override(model, overrides),
+	}, nil
+}
+
+func jsonMap(values MapValue) (map[string]any, error) {
+	overrides := make(map[string]any, len(values))
+
+	for key, value := range values {
+		converted, err := jsonValue(value)
+		if err != nil {
+			return nil, fmt.Errorf("override key %q: %w", key, err)
+		}
+
+		overrides[key] = converted
+	}
+
+	return overrides, nil
+}
+
+func jsonValue(value Value) (any, error) {
+	switch value := value.(type) {
+	case StringValue:
+		return string(value), nil
+	case NumberValue:
+		return float64(value), nil
+	case BoolValue:
+		return bool(value), nil
+	case MapValue:
+		return jsonMap(value)
+	default:
+		return nil, fmt.Errorf("cannot use %s in a request override", value.Type())
+	}
+}
+
+func compileIf(args []Value) (Value, error) {
+	condition, err := AsBool(args[0])
+	if err != nil {
+		return nil, err
+	}
+
+	if condition {
+		return args[1], nil
+	}
+	return args[2], nil
+}
+
+func compileAnd(args []Value) (Value, error) {
+	for _, arg := range args {
+		condition, err := AsBool(arg)
+		if err != nil {
+			return nil, err
+		}
+
+		if !condition {
+			return BoolValue(false), nil
+		}
+	}
+	return BoolValue(true), nil
+}
+
+func compileOr(args []Value) (Value, error) {
+	for _, arg := range args {
+		condition, err := AsBool(arg)
+		if err != nil {
+			return nil, err
+		}
+
+		if condition {
+			return BoolValue(true), nil
+		}
+	}
+	return BoolValue(false), nil
+}
+
+func compileNot(args []Value) (Value, error) {
+	condition, err := AsBool(args[0])
+	if err != nil {
+		return nil, err
+	}
+
+	return BoolValue(!condition), nil
+}
+
+func compileEq(args []Value) (Value, error) {
+	if len(args) != 2 {
+		return nil, fmt.Errorf("eq requires 2 arguments")
+	}
+
+	if args[0].Type() != args[1].Type() {
+		return nil, fmt.Errorf("eq requires arguments of the same type")
+	}
+
+	switch args[0].Type() {
+	case TypeString:
+		return BoolValue(args[0].(StringValue) == args[1].(StringValue)), nil
+	case TypeNumber:
+		return BoolValue(args[0].(NumberValue) == args[1].(NumberValue)), nil
+	case TypeDuration:
+		return BoolValue(args[0].(DurationValue) == args[1].(DurationValue)), nil
+	default:
+		return BoolValue(args[0] == args[1]), nil
+	}
 }

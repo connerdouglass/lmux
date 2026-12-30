@@ -26,13 +26,24 @@ type ModelDecl struct {
 }
 
 type Expression struct {
-	Call     *FunctionCall `parser:"  @@"`
+	Map      *Map          `parser:"  @@"`
+	Call     *FunctionCall `parser:"| @@"`
 	Upstream *UpstreamRef  `parser:"| @@"`
 	Env      *EnvRef       `parser:"| @@"`
 	Duration *string       `parser:"| @Duration"`
 	String   *string       `parser:"| @String"`
 	Number   *float64      `parser:"| @Number"`
+	Bool     *string       `parser:"| @Bool"`
 	Ref      *string       `parser:"| @Ident"`
+}
+
+type Map struct {
+	Entries []*MapEntry `parser:"'{' (@@ (',' @@)* ','?)? '}'"`
+}
+
+type MapEntry struct {
+	Key   string      `parser:"@String '=>'"`
+	Value *Expression `parser:"@@"`
 }
 
 type FunctionCall struct {

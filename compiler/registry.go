@@ -69,29 +69,100 @@ func (f Function) ValidateArity(count int) error {
 }
 
 func (f Function) Validate(args []Value) error {
+	_, err := f.check(args)
+	return err
+}
+
+func (f Function) check(args []Value) (Type, error) {
 	if err := f.ValidateArity(len(args)); err != nil {
-		return err
+		return TypeInvalid, err
 	}
 
+	bindings := make(map[string]Type)
+
 	for i, arg := range args {
-		var expected Type
-
-		if i < len(f.Params) {
-			expected = f.Params[i].Type
-		} else {
-			expected = f.Variadic.Type
-		}
-
 		if arg == nil {
-			return fmt.Errorf("%s: argument %d is nil", f.Name, i+1)
+			return TypeInvalid, fmt.Errorf("%s: argument %d is nil", f.Name, i+1)
 		}
 
-		if arg.Type() != expected {
-			return fmt.Errorf("%s: argument %d: expected %s, got %s", f.Name, i+1, expected, arg.Type())
+		var expected Type
+		switch {
+		case i < len(f.Params):
+			expected = f.Params[i].Type
+		case f.Variadic != nil:
+			expected = f.Variadic.Type
+		default:
+			return TypeInvalid, fmt.Errorf("%s: unexpected argument %d", f.Name, i+1)
 		}
+
+		if err := unify(expected, arg.Type(), bindings); err != nil {
+			return TypeInvalid, fmt.Errorf("%s: argument %d: %w", f.Name, i+1, err)
+		}
+	}
+
+	returnType, err := resolveType(f.Returns, bindings)
+	if err != nil {
+		return TypeInvalid, fmt.Errorf("%s: %w", f.Name, err)
+	}
+
+	return returnType, nil
+}
+
+func unify(expected Type, actual Type, bindings map[string]Type) error {
+	if actual == TypeInvalid || actual.IsGeneric() {
+		return fmt.Errorf("invalid argument type")
+	}
+
+	if expected.IsGeneric() {
+		if bound, ok := bindings[expected.name]; ok {
+			if bound != actual {
+				return fmt.Errorf("expected %s, got %s", bound, actual)
+			}
+			return nil
+		}
+
+		bindings[expected.name] = actual
+		return nil
+	}
+
+	if actual != expected {
+		return fmt.Errorf("expected %s, got %s", expected, actual)
 	}
 
 	return nil
+}
+
+func resolveType(t Type, bindings map[string]Type) (Type, error) {
+	if !t.IsGeneric() {
+		if t == TypeInvalid {
+			return TypeInvalid, fmt.Errorf("invalid return type")
+		}
+		return t, nil
+	}
+
+	bound, ok := bindings[t.name]
+	if !ok {
+		return TypeInvalid, fmt.Errorf("cannot resolve return type %s", t)
+	}
+
+	return bound, nil
+}
+
+func validParamType(t Type) bool {
+	if t.IsGeneric() {
+		return t.name != ""
+	}
+	return t != TypeInvalid
+}
+
+func mentionsGeneric(f Function, generic Type) bool {
+	for _, p := range f.Params {
+		if p.Type == generic {
+			return true
+		}
+	}
+
+	return f.Variadic != nil && f.Variadic.Type == generic
 }
 
 type Registry struct {
@@ -113,18 +184,22 @@ func (r *Registry) Register(f Function) error {
 		return fmt.Errorf("%s: missing compiler", f.Name)
 	}
 
-	if f.Returns == TypeInvalid {
+	if !validParamType(f.Returns) {
 		return fmt.Errorf("%s: invalid return type", f.Name)
 	}
 
+	if f.Returns.IsGeneric() && !mentionsGeneric(f, f.Returns) {
+		return fmt.Errorf("%s: return type %s is not bound by any parameter", f.Name, f.Returns)
+	}
+
 	for _, p := range f.Params {
-		if p.Type == TypeInvalid {
+		if !validParamType(p.Type) {
 			return fmt.Errorf("%s: invalid parameter type", f.Name)
 		}
 	}
 
 	if f.Variadic != nil {
-		if f.Variadic.Min < 0 || f.Variadic.Type == TypeInvalid {
+		if f.Variadic.Min < 0 || !validParamType(f.Variadic.Type) {
 			return fmt.Errorf("%s: invalid variadic parameter", f.Name)
 		}
 	}
@@ -148,7 +223,8 @@ func (r *Registry) Invoke(name string, args []Value) (Value, error) {
 		return nil, fmt.Errorf("undefined function %q", name)
 	}
 
-	if err := f.Validate(args); err != nil {
+	returnType, err := f.check(args)
+	if err != nil {
 		return nil, err
 	}
 
@@ -157,8 +233,8 @@ func (r *Registry) Invoke(name string, args []Value) (Value, error) {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 
-	if result == nil || result.Type() != f.Returns {
-		return nil, fmt.Errorf("%s: compiler returned invalid value; expected %s", name, f.Returns)
+	if result == nil || result.Type() != returnType {
+		return nil, fmt.Errorf("%s: compiler returned invalid value; expected %s", name, returnType)
 	}
 
 	return result, nil
