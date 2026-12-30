@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/connerdouglass/lmux/compiler"
 	"github.com/connerdouglass/lmux/logging"
@@ -121,7 +122,7 @@ func (m *openaiModel) rewriteRequest(req *http.Request) error {
 	// path and query parameters.
 	req.URL.Scheme = m.baseURL.Scheme
 	req.URL.Host = m.baseURL.Host
-	req.URL.Path = joinURLPath(m.baseURL.Path, req.URL.Path)
+	req.URL.Path = joinURLPath(m.baseURL.Path, strings.TrimPrefix(req.URL.Path, "/v1/"))
 	req.URL.RawPath = ""
 
 	// Host controls the outgoing HTTP Host header.

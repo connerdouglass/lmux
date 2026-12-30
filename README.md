@@ -18,12 +18,12 @@ Create `lmux.conf`:
 
 ```conf
 upstream ollama {
-    baseurl = "http://localhost:11434"
+    baseurl = "http://localhost:11434/v1"
     apikey = ""
 }
 
 upstream openai {
-    baseurl = "https://api.openai.com"
+    baseurl = "https://api.openai.com/v1"
     apikey = env.OPENAI_API_KEY
 }
 
