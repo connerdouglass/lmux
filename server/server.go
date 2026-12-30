@@ -78,75 +78,12 @@ func (s *server) Run(ctx context.Context) error {
 
 func (s *server) runOpenAIServer(ctx context.Context, addr string) error {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /v1/models", func(w http.ResponseWriter, r *http.Request) {
-		response := ModelsResponse{
-			Object: "list",
-			Data:   []ModelsResponse_Model{},
-		}
-		for label := range s.publicModels {
-			response.Data = append(response.Data, ModelsResponse_Model{
-				ID:     label,
-				Object: "model",
-			})
-		}
-		w.Header().Add("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(response)
-	})
-	mux.HandleFunc("GET /v1/models/{model}", func(w http.ResponseWriter, req *http.Request) {
-		label := req.PathValue("model")
-		req = req.WithContext(logging.With(req.Context(), "model", label))
-
-		if _, ok := s.publicModels[label]; !ok {
-			logging.FromContext(req.Context()).Warn("model not found")
-			writeAPIError(w, http.StatusNotFound, APIError{
-				Message: fmt.Sprintf("model not found: '%s'", label),
-			})
-			return
-		}
-
-		response := ModelsResponse_Model{
-			ID:     label,
-			Object: "model",
-		}
-		w.Header().Add("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(response)
-	})
-	mux.HandleFunc("POST /v1/chat/completions", func(w http.ResponseWriter, req *http.Request) {
-		// Read the whole request body
-		body, err := readBodyAndModel(req.Body)
-		if err != nil {
-			logging.FromContext(req.Context()).Warn("invalid chat completion request",
-				"error", err,
-			)
-			writeAPIError(w, http.StatusBadRequest, APIError{
-				Message: "Invalid request body.",
-				Type:    "invalid_request_error",
-				Code:    "invalid_body",
-			})
-			return
-		}
-
-		req = req.WithContext(logging.With(req.Context(), "model", body.model))
-
-		// See if the model exists
-		model, ok := s.publicModels[body.model]
-		if !ok {
-			logging.FromContext(req.Context()).Warn("model not found")
-			writeAPIError(w, http.StatusNotFound, APIError{
-				Message: fmt.Sprintf("model not found: '%s'", body.model),
-			})
-			return
-		}
-
-		req.GetBody = func() (io.ReadCloser, error) {
-			return io.NopCloser(bytes.NewReader(body.rawMessage)), nil
-		}
-		req.Body, _ = req.GetBody()
-		req.ContentLength = int64(len(body.rawMessage))
-		serveModel(w, req, model)
-	})
+	mux.HandleFunc("GET /v1/models", s.httpGetModels)
+	mux.HandleFunc("GET /models", s.httpGetModels)
+	mux.HandleFunc("GET /v1/models/{model}", s.httpGetModel)
+	mux.HandleFunc("GET /models/{model}", s.httpGetModel)
+	mux.HandleFunc("POST /v1/chat/completions", s.httpPostChatCompletions)
+	mux.HandleFunc("POST /chat/completions", s.httpPostChatCompletions)
 
 	srv := http.Server{
 		Addr:    addr,
@@ -168,6 +105,78 @@ func (s *server) runOpenAIServer(ctx context.Context, addr string) error {
 		return fmt.Errorf("listen error: %w", err)
 	}
 	return nil
+}
+
+func (s *server) httpGetModels(w http.ResponseWriter, req *http.Request) {
+	response := ModelsResponse{
+		Object: "list",
+		Data:   []ModelsResponse_Model{},
+	}
+	for label := range s.publicModels {
+		response.Data = append(response.Data, ModelsResponse_Model{
+			ID:     label,
+			Object: "model",
+		})
+	}
+	w.Header().Add("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(response)
+}
+
+func (s *server) httpGetModel(w http.ResponseWriter, req *http.Request) {
+	label := req.PathValue("model")
+	req = req.WithContext(logging.With(req.Context(), "model", label))
+
+	if _, ok := s.publicModels[label]; !ok {
+		logging.FromContext(req.Context()).Warn("model not found")
+		writeAPIError(w, http.StatusNotFound, APIError{
+			Message: fmt.Sprintf("model not found: '%s'", label),
+		})
+		return
+	}
+
+	response := ModelsResponse_Model{
+		ID:     label,
+		Object: "model",
+	}
+	w.Header().Add("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(response)
+}
+
+func (s *server) httpPostChatCompletions(w http.ResponseWriter, req *http.Request) {
+	// Read the whole request body
+	body, err := readBodyAndModel(req.Body)
+	if err != nil {
+		logging.FromContext(req.Context()).Warn("invalid chat completion request",
+			"error", err,
+		)
+		writeAPIError(w, http.StatusBadRequest, APIError{
+			Message: "Invalid request body.",
+			Type:    "invalid_request_error",
+			Code:    "invalid_body",
+		})
+		return
+	}
+
+	req = req.WithContext(logging.With(req.Context(), "model", body.model))
+
+	// See if the model exists
+	model, ok := s.publicModels[body.model]
+	if !ok {
+		logging.FromContext(req.Context()).Warn("model not found")
+		writeAPIError(w, http.StatusNotFound, APIError{
+			Message: fmt.Sprintf("model not found: '%s'", body.model),
+		})
+		return
+	}
+
+	req.GetBody = func() (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader(body.rawMessage)), nil
+	}
+	req.Body, _ = req.GetBody()
+	req.ContentLength = int64(len(body.rawMessage))
+	serveModel(w, req, model)
 }
 
 func (s *server) runPrometheusServer(ctx context.Context, addr string) error {
