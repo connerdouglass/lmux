@@ -1,10 +1,21 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { HeadConfig } from "vitepress";
 import { defineConfig } from "vitepress";
+import lmuxGrammar from "./lmux.tmLanguage.json";
 
 const siteDir = fileURLToPath(new URL("..", import.meta.url));
+const siteOrigin = "https://lmux.sh";
 
 const github = "https://github.com/connerdouglass/lmux";
+
+function pageUrl(relativePath: string): string {
+  if (relativePath === "index.md" || relativePath === "") {
+    return `${siteOrigin}/`;
+  }
+  const slug = relativePath.replace(/\.md$/, "").replace(/\/index$/, "");
+  return `${siteOrigin}/${slug}`;
+}
 
 export default defineConfig({
   title: "lmux",
@@ -28,19 +39,50 @@ export default defineConfig({
       "meta",
       {
         property: "og:image",
-        content: "https://lmux.sh/og-image.png",
+        content: `${siteOrigin}/og-image.png`,
       },
     ],
     ["meta", { property: "og:type", content: "website" }],
     ["meta", { name: "twitter:card", content: "summary_large_image" }],
   ],
 
+  transformPageData(pageData) {
+    const title =
+      (typeof pageData.frontmatter.title === "string"
+        ? pageData.frontmatter.title
+        : undefined) ?? pageData.title;
+    const description =
+      typeof pageData.frontmatter.description === "string"
+        ? pageData.frontmatter.description
+        : "A programmable LLM gateway for local and cloud inference.";
+    const url = pageUrl(pageData.relativePath);
+    const ogTitle =
+      pageData.relativePath === "index.md"
+        ? "lmux — programmable LLM gateway"
+        : `${title} | lmux`;
+
+    const head: HeadConfig[] = [
+      ["link", { rel: "canonical", href: url }],
+      ["meta", { property: "og:title", content: ogTitle }],
+      ["meta", { property: "og:description", content: description }],
+      ["meta", { property: "og:url", content: url }],
+    ];
+
+    pageData.frontmatter.head ??= [];
+    pageData.frontmatter.head.push(...head);
+  },
+
   themeConfig: {
     logo: "/logo-mark.svg",
     siteTitle: "lmux",
 
     nav: [
-      { text: "Docs", link: "/getting-started", activeMatch: "/(getting-started|cookbook|configuration|functions|api-compatibility|observability)/" },
+      {
+        text: "Docs",
+        link: "/getting-started",
+        activeMatch:
+          "/(getting-started|cookbook|configuration|functions|api-compatibility|observability)/",
+      },
       { text: "Cookbook", link: "/cookbook" },
       {
         text: "GitHub",
@@ -95,13 +137,11 @@ export default defineConfig({
       light: "github-light",
       dark: "github-dark-dimmed",
     },
-    languageAlias: {
-      conf: "ini",
-    },
+    languages: [lmuxGrammar as never],
   },
 
   sitemap: {
-    hostname: "https://lmux.sh",
+    hostname: siteOrigin,
   },
 
   vite: {

@@ -1,6 +1,6 @@
 # lmux documentation site (lmux.sh)
 
-Static site built with [VitePress](https://vitepress.dev/). Markdown source lives in [`../docs/`](../docs/).
+Static site built with [VitePress](https://vitepress.dev/). Markdown source lives in [`../docs/`](../docs/). Static assets (favicon, OG image, staged `.conf` files) live under [`../docs/public/`](../docs/public/) because VitePress copies `srcDir/public` into the build output.
 
 ## Preview locally
 

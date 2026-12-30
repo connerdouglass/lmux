@@ -4,3 +4,4 @@
 site/node_modules
 site/.vitepress/cache
 site/.vitepress/dist
+docs/public/examples/*.conf

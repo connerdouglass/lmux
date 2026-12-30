@@ -5,11 +5,8 @@ titleTemplate: false
 description: A programmable LLM gateway for local and cloud inference.
 hero:
   name: lmux
-  text: A programmable LLM gateway for local and cloud inference.
-  tagline: Define how your models are selected, load-balanced, and recovered from failures using a composable, declarative routing language.
-  image:
-    src: /logo-mark.svg
-    alt: lmux
+  text: When local inference is down or busy, your apps keep working.
+  tagline: Route OpenAI-compatible traffic across gaming PCs, a MacBook, Ollama, and cloud APIs with a short declarative config—not imperative proxy rules.
   actions:
     - theme: brand
       text: Get started
@@ -21,36 +18,33 @@ hero:
       text: View on GitHub
       link: https://github.com/connerdouglass/lmux
 features:
-  - icon: 🏠
-    title: Homelab-first routing
-    details: Prefer a gaming PC or Mac, fall back to cloud APIs, spread load across GPUs, and skip nodes that are still loading a model—all in config, not code.
-  - icon: 🔀
-    title: One stable model name
-    details: Clients speak the OpenAI API to lmux. You expose public model names; lmux picks the upstream, rewrites the model field, and tries the next candidate when one fails.
-  - icon: 📐
-    title: Declarative, not imperative
-    details: Composable expressions—priority, healthy, loaded, classify, and more—replace piles of proxy rules. A programmable alternative to LiteLLM, not a feature-for-feature replacement.
+  - title: Fail over without client changes
+    details: Clients keep one model name. lmux tries the next upstream when a machine is offline, overloaded, or still loading a model.
+    icon:
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h16M13 5l7 7-7 7"/></svg>'
+  - title: Homelab-shaped defaults
+    details: Prefer a gaming PC or Mac, spread work across GPUs, skip cold loads with loaded(), and fall back to a cloud API key when you choose.
+    icon:
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>'
+  - title: Declarative routing language
+    details: Composable expressions—priority, healthy, loaded, classify, limit, and more. A programmable alternative to LiteLLM, not a feature-for-feature replacement.
+    icon:
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19h6v-6H4v6zM14 19h6v-10h-6v10zM4 5h6V3H4v2zM14 13h6v-2h-6v2z"/></svg>'
 ---
 
-## Routing in a few lines
+<div class="github-only">
 
-Hybrid setups need more than a static upstream URL. This is the shape of an lmux config:
+# lmux
+
+**Hosted documentation:** [lmux.sh](https://lmux.sh)
+
+A programmable LLM gateway for local and cloud inference. Markdown in this folder is the source for that site; start with [getting-started.md](getting-started.md) on GitHub or [Get started](https://lmux.sh/getting-started) on the web.
 
 ```conf
-upstream ollama {
-    baseurl = "http://host.docker.internal:11434/v1"
-    apikey = ""
-}
-
-upstream openai {
-    baseurl = "https://api.openai.com/v1"
-    apikey = env.OPENAI_API_KEY
-}
-
 public model assistant = priority(
     healthy(ollama["qwen2.5:7b"], 10s),
     openai["gpt-4o-mini"],
 )
 ```
 
-[`priority`](/functions#routing-combinators) tries local inference when health checks pass, then cloud. Dig into the [cookbook](/cookbook) for multi-GPU, `loaded`, overrides, and keeping sensitive traffic local.
+</div>

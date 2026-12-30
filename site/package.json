@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vitepress dev",
-    "build": "vitepress build",
+    "build": "node scripts/stage-public.mjs && vitepress build && node scripts/verify-dist.mjs",
     "preview": "vitepress preview"
   },
   "devDependencies": {

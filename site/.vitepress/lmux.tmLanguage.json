@@ -1,0 +1,76 @@
+{
+  "name": "conf",
+  "scopeName": "source.lmux",
+  "patterns": [{ "include": "#declarations" }],
+  "repository": {
+    "declarations": {
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#upstream-block" },
+        { "include": "#model-decl" },
+        { "include": "#strings" },
+        { "include": "#functions" },
+        { "include": "#keywords" },
+        { "include": "#env" },
+        { "include": "#duration" },
+        { "include": "#operators" }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        { "match": "//.*$", "name": "comment.line.double-slash.lmux" },
+        { "match": "#.*$", "name": "comment.line.number-sign.lmux" }
+      ]
+    },
+    "upstream-block": {
+      "begin": "\\b(upstream)\\s+([\\w-]+)\\s*\\{",
+      "beginCaptures": {
+        "1": { "name": "keyword.declaration.lmux" },
+        "2": { "name": "entity.name.type.upstream.lmux" }
+      },
+      "end": "\\}",
+      "patterns": [
+        { "include": "#comments" },
+        { "match": "\\b(baseurl|apikey)\\b", "name": "keyword.other.member.lmux" },
+        { "include": "#strings" },
+        { "include": "#env" }
+      ]
+    },
+    "model-decl": {
+      "match": "\\b(public)?\\s*(model)\\s+([\\w-]+)\\s*=",
+      "captures": {
+        "1": { "name": "keyword.modifier.lmux" },
+        "2": { "name": "keyword.declaration.lmux" },
+        "3": { "name": "entity.name.function.model.lmux" }
+      }
+    },
+    "keywords": {
+      "match": "\\b(upstream|model|public)\\b",
+      "name": "keyword.declaration.lmux"
+    },
+    "functions": {
+      "match": "\\b(priority|random|race|loaded|healthy|if|override|match|classify|label|limit|eq|and|or|not)\\b(?=\\s*\\()",
+      "name": "entity.name.function.lmux"
+    },
+    "env": {
+      "match": "env\\.[A-Z][A-Z0-9_]*",
+      "name": "variable.other.constant.env.lmux"
+    },
+    "duration": {
+      "match": "\\b\\d+(?:\\.\\d+)?(ms|s|m|h)\\b",
+      "name": "constant.numeric.duration.lmux"
+    },
+    "operators": {
+      "match": "=>",
+      "name": "keyword.operator.arrow.lmux"
+    },
+    "strings": {
+      "patterns": [
+        {
+          "match": "\"(?:[^\"\\\\]|\\\\.)*\"",
+          "name": "string.quoted.double.lmux"
+        }
+      ]
+    }
+  }
+}

@@ -22,16 +22,17 @@
   max-width: 42rem;
 }
 
-.VPHome .VPHomeFeatures + .vp-doc {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 0 24px 64px;
+.github-only {
+  display: none;
 }
 
-.VPHome .VPHomeFeatures + .vp-doc h2 {
-  border-top: none;
+.VPHome .VPFeatures {
+  padding-bottom: 48px;
+  margin-bottom: 0;
+}
+
+.VPHome .VPFeatures + .vp-doc {
   padding-top: 0;
-  font-size: 1.5rem;
   margin-top: 0;
 }
 
