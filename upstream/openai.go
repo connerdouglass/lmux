@@ -16,7 +16,7 @@ import (
 )
 
 var upstreamClient = &http.Client{
-	Transport: http.DefaultTransport,
+	Transport: defaultUpstreamTransport(),
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		return http.ErrUseLastResponse
 	},
@@ -63,7 +63,10 @@ func (m *openaiModel) Loaded(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("build ollama process url: %w", err)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, psURL, nil)
+	probeCtx, cancel := loadedProbeContext(ctx)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, psURL, nil)
 	if err != nil {
 		return false, fmt.Errorf("create request: %w", err)
 	}

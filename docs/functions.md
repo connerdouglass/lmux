@@ -49,8 +49,8 @@ Only `request.endpoint` is defined today. Because lmux currently proxies chat co
 
 ## Upstream-specific behavior
 
-**`loaded`** — For each candidate, lmux asks the upstream whether the model is loaded. On Ollama upstreams it calls `GET /api/ps`, trimming a trailing `/v1` from `baseurl` first. If that endpoint returns `404`, the model is treated as loaded so non-Ollama providers stay eligible.
+**`loaded`** — For each candidate, lmux asks the upstream whether the model is loaded. On Ollama upstreams it calls `GET /api/ps`, trimming a trailing `/v1` from `baseurl` first. If that endpoint returns `404`, the model is treated as loaded so non-Ollama providers stay eligible. Each probe uses a short deadline (5 seconds by default). A model wrapped in `healthy(...)` is skipped entirely while unhealthy, with no upstream probe.
 
 **`classify`** — The classifier receives a system prompt listing the rule labels and must reply with exactly one of them. On failure or an unknown label, the optional fallback model handles the request.
 
-**`healthy`** — Health checks call the wrapped model's ping implementation. While unhealthy, invokes are skipped so parent combinators can try the next candidate.
+**`healthy`** — Health checks call the wrapped model's ping implementation on the configured interval. Each ping uses a short deadline (5 seconds by default) so a hung upstream cannot stall the health loop. While unhealthy, invokes and loaded probes against the wrapped model are skipped so parent combinators can try the next candidate.

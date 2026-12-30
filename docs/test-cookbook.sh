@@ -170,7 +170,7 @@ if elapsed > 5.0:
     raise SystemExit(f"expected healthy skip to cloud in under 5s, got {elapsed}s")
 PY
 if [[ "${RUN_SLOW_TIMING:-}" == "1" ]]; then
-  echo "==> recipe 1: unreachable local without healthy (slow dial timeout)"
+  echo "==> recipe 1: unreachable local without healthy (~3s dial timeout)"
   cat >"$CONF" <<EOF
 upstream ollama {
     baseurl = "http://${BLACKHOLE_IP}:11434/v1"
@@ -189,6 +189,11 @@ EOF
   SLOW=$(chat_elapsed_secs assistant)
   stop_lmux "$SRV"
   echo "  chat elapsed without healthy: ${SLOW}s"
+  python3 - <<PY
+slow = float("${SLOW}")
+if slow < 2.0 or slow > 6.0:
+    raise SystemExit(f"expected ~3s dial failover without healthy, got {slow}s")
+PY
 fi
 
 scenario

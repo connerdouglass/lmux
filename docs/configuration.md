@@ -31,6 +31,8 @@ upstream openai {
 
 `apikey` is optional. When set, lmux sends `Authorization: Bearer …` on upstream requests. Use `env.NAME` to read secrets from the environment.
 
+Upstream HTTP clients use a short TCP dial timeout (3 seconds by default) so unreachable hosts fail over quickly. They do not impose an overall request or response-header timeout on generation calls, so local models may take minutes to load or emit the first token and streams may run arbitrarily long.
+
 Refer to a model on an upstream with `upstream["model-name"]`. The model name must be a quoted string (for example `ollama["qwen2.5:7b"]`, not `ollama[qwen2.5:7b]`).
 
 ## Models
