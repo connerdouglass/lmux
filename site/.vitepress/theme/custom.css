@@ -36,6 +36,42 @@
   margin-top: 0;
 }
 
+/* Narrow viewports: headline and CTAs first, config card below (no negative-margin overlap). */
+@media (max-width: 959px) {
+  .VPHome .VPHero.has-image {
+    padding-bottom: 32px;
+  }
+
+  .VPHome .VPHero.has-image .main {
+    order: 1;
+  }
+
+  .VPHome .VPHero.has-image .image {
+    order: 2;
+    margin: 28px 0 0;
+    width: 100%;
+  }
+
+  .VPHome .VPHero.has-image .image-container {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    min-height: 0;
+    transform: none;
+  }
+
+  .VPHome .VPHero.has-image .image-bg {
+    display: none;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 959px) {
+  .VPHome .VPHero.has-image .image {
+    margin-top: 36px;
+  }
+}
+
 @media (max-width: 767px) {
   .VPHero .name {
     font-size: 2.25rem;
@@ -44,4 +80,19 @@
   .VPHero .text {
     font-size: 1.25rem;
   }
+
+  .hero-config-wrap :deep(pre) {
+    font-size: 0.62rem;
+    padding: 0.85rem;
+  }
+}
+
+.hero-config-wrap :deep(pre) {
+  max-width: 100%;
+}
+
+.VPFeature .icon svg {
+  width: 24px;
+  height: 24px;
+  color: var(--vp-c-brand-1);
 }

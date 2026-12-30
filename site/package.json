@@ -4,7 +4,9 @@
   "type": "module",
   "scripts": {
     "dev": "vitepress dev",
-    "build": "node scripts/stage-public.mjs && vitepress build && node scripts/verify-dist.mjs",
+    "prebuild": "node scripts/render-hero-snippet.mjs && node scripts/stage-public.mjs && python3 scripts/render_og_image.py",
+    "validate:snippets": "node scripts/validate-snippets.mjs",
+    "build": "npm run prebuild && npm run validate:snippets && vitepress build && node scripts/verify-dist.mjs",
     "preview": "vitepress preview"
   },
   "devDependencies": {

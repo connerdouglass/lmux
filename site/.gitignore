@@ -1,3 +1,5 @@
 node_modules
 .vitepress/cache
 .vitepress/dist
+.vitepress/theme/hero-snippet.html
+scripts/.validate-tmp.conf

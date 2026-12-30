@@ -29,8 +29,17 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: site/package-lock.json
-      - name: Install and build
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Install OG image dependencies
+        run: pip install pillow
+      - name: Build lmux for config validation
+        run: go build -o lmux ./cmd
+      - name: Install and build site
         working-directory: site
+        env:
+          LMUX_BIN: ${{ github.workspace }}/lmux
         run: |
           npm ci
           npm run build
