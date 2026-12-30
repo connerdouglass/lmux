@@ -119,7 +119,7 @@ Keys must be quoted strings. Values can be any expression, including nested maps
 | --- | --- |
 | `priority(models...)` | Tries models in the order written. The first successful response wins. |
 | `random(models...)` | Shuffles the models, then tries them in that order. |
-| `race(models...)` | Invokes every model at once. The first successful response wins, and the others are cancelled. |
+| `race(models...)` | Invokes every model at once. The first model to return response tokens wins, and the others are cancelled. |
 | `healthy(model, interval)` | Periodically pings `model` and treats it as unavailable while the last check failed. |
 | `if(condition, then, else)` | Returns `then` when `condition` is true, otherwise `else`. Both branches must have the same type. |
 | `override(model, values)` | Sends `model` a request whose JSON payload has the keys in `values` replaced or added. |

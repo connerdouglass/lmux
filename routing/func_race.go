@@ -65,6 +65,9 @@ func (rm *raceModel) Invoke(req *http.Request) (*http.Response, error) {
 
 		go func() {
 			res, err := model.Invoke(req.WithContext(ctx))
+			if err == nil {
+				res, err = awaitFirstToken(res)
+			}
 
 			select {
 			case results <- invokeResult{
@@ -145,4 +148,44 @@ type cancelReadCloser struct {
 func (rc *cancelReadCloser) Close() error {
 	defer rc.cancel()
 	return rc.ReadCloser.Close()
+}
+
+func awaitFirstToken(res *http.Response) (*http.Response, error) {
+	if res == nil || res.Body == nil {
+		return res, ErrInvalidResponse
+	}
+
+	buf := make([]byte, 4096)
+	n, err := res.Body.Read(buf)
+	if n == 0 {
+		_ = res.Body.Close()
+		if err == nil || err == io.EOF {
+			return nil, ErrInvalidResponse
+		}
+		return nil, err
+	}
+
+	res.Body = &prefixReadCloser{
+		prefix: append([]byte(nil), buf[:n]...),
+		rest:   res.Body,
+	}
+	return res, nil
+}
+
+type prefixReadCloser struct {
+	prefix []byte
+	rest   io.ReadCloser
+}
+
+func (r *prefixReadCloser) Read(p []byte) (int, error) {
+	if len(r.prefix) > 0 {
+		n := copy(p, r.prefix)
+		r.prefix = r.prefix[n:]
+		return n, nil
+	}
+	return r.rest.Read(p)
+}
+
+func (r *prefixReadCloser) Close() error {
+	return r.rest.Close()
 }
