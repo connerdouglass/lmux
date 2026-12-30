@@ -134,4 +134,12 @@ docker build -t lmux .
 docker run --rm -p 9991:9991 -v "$PWD/lmux.conf:/lmux.conf:ro" lmux
 ```
 
-The Dockerfile defaults to `serve` and reads `/lmux.conf` unless you pass another command (for example `validate`).
+The image runs `serve` by default and reads `/lmux.conf`. Pass another command (for example `validate`) after the image name when needed:
+
+```sh
+docker run --rm -v "$PWD/lmux.conf:/lmux.conf:ro" lmux validate
+```
+
+## License
+
+lmux is licensed under the [Apache License, Version 2.0](LICENSE).
