@@ -29,3 +29,17 @@ func TestForwardDetectsTokenAfterRoleChunk(t *testing.T) {
 		t.Fatalf("onToken calls = %d, want 1", called)
 	}
 }
+
+func TestForwardPreservesLongDataLine(t *testing.T) {
+	longContent := strings.Repeat("x", 2*1024*1024)
+	payload := `{"choices":[{"delta":{"content":"` + longContent + `"}}]}`
+	src := strings.NewReader("data: " + payload + "\n\n")
+	var dst bytes.Buffer
+	if err := Forward(&dst, src, func() {}); err != nil {
+		t.Fatalf("forward long line: %v", err)
+	}
+	want := []byte("data: " + payload + "\n\n")
+	if !bytes.Equal(dst.Bytes(), want) {
+		t.Fatalf("forwarded %d bytes, want %d", dst.Len(), len(want))
+	}
+}
