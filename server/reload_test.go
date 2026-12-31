@@ -108,10 +108,10 @@ func TestReloadGenerationSwapStreaming(t *testing.T) {
 	slow := httptestUpstreamToken(t, "slow-old", func(w http.ResponseWriter, r *http.Request) {
 		enterSlow <- struct{}{}
 		w.Header().Set("Content-Type", "text/event-stream")
-		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":\"slow-old\"}}]}\n\n")
+		_, _ = fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":\"slow-old\"}}]}\n\n")
 		w.(http.Flusher).Flush()
 		<-releaseSlow
-		fmt.Fprintf(w, "data: [DONE]\n\n")
+		_, _ = fmt.Fprintf(w, "data: [DONE]\n\n")
 		w.(http.Flusher).Flush()
 	})
 	fast := httptestUpstreamToken(t, "fast-new", nil)

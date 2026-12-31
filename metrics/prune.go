@@ -36,7 +36,7 @@ func pruneCollector(vec prometheus.Collector, keep func([]string) bool) {
 		if err := m.Write(&dtoMetric); err != nil {
 			continue
 		}
-		labels := metricLabelValues(dtoMetric)
+		labels := metricLabelValues(&dtoMetric)
 		if !keep(labels) {
 			toDelete = append(toDelete, labels)
 		}
@@ -54,8 +54,8 @@ func pruneCollector(vec prometheus.Collector, keep func([]string) bool) {
 	}
 }
 
-func metricLabelValues(m dto.Metric) []string {
-	if m.Label == nil {
+func metricLabelValues(m *dto.Metric) []string {
+	if m == nil || m.Label == nil {
 		return nil
 	}
 	out := make([]string, len(m.Label))
