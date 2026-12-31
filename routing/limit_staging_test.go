@@ -18,8 +18,8 @@ func TestDiscardStagingLeavesLiveCapacity(t *testing.T) {
 	_ = Limit(inner, 5, WithLimitRegistry(registry), WithLimitIdentity(id))
 	registry.DiscardStaging()
 
-	if wrapper.slot.Max() != 1 {
-		t.Fatalf("max = %d, want 1 after discarded staging", wrapper.slot.Max())
+	if wrapper.ensureSlot().Max() != 1 {
+		t.Fatalf("max = %d, want 1 after discarded staging", wrapper.ensureSlot().Max())
 	}
 	if wrapper.tryAcquire() {
 		t.Fatal("expected second acquire to stay blocked at capacity 1")

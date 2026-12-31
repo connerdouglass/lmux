@@ -405,6 +405,77 @@ public model assistant = priority(
 	release <- struct{}{}
 }
 
+func TestReloadConcurrentLimitBurstRace(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"ok"}}]}`))
+	}))
+	t.Cleanup(mock.Close)
+
+	config := fmt.Sprintf(`
+upstream mock_up {
+    baseurl = %q
+    apikey = ""
+}
+public model assistant = limit(mock_up["m"], 3)
+`, mock.URL)
+
+	path := filepath.Join(dir, "burst.conf")
+	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	socket := filepath.Join(dir, "burst.sock")
+	apiSrv := startReloadableServer(t, socket, path)
+
+	body, err := json.Marshal(map[string]any{
+		"model":    "assistant",
+		"messages": []any{map[string]string{"role": "user", "content": "hi"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	url := fmt.Sprintf("http://%s/v1/chat/completions", apiSrv.Addr)
+
+	stop := make(chan struct{})
+	var traffic sync.WaitGroup
+	const workers = 20
+	traffic.Add(workers)
+	for i := 0; i < workers; i++ {
+		go func() {
+			defer traffic.Done()
+			client := http.Client{Timeout: 5 * time.Second}
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				res, err := client.Post(url, "application/json", bytes.NewReader(body))
+				if err != nil {
+					continue
+				}
+				_, _ = io.Copy(io.Discard, res.Body)
+				_ = res.Body.Close()
+			}
+		}()
+	}
+
+	deadline := time.Now().Add(1500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		resp := postReload(t, socket, path)
+		if !resp.OK {
+			t.Fatalf("reload failed: %s", resp.Error)
+		}
+		time.Sleep(8 * time.Millisecond)
+	}
+	close(stop)
+	traffic.Wait()
+}
+
 type reloadHTTPResponse struct {
 	OK    bool
 	Error string

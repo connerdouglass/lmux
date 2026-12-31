@@ -22,7 +22,7 @@ func TestLimitInflightGaugeNeverNegativeAfterSlotRelease(t *testing.T) {
 		t.Fatal("acquire")
 	}
 	registry.SetActiveLimits(map[LimitIdentity]struct{}{})
-	limited.releaseInflight(limited.slot)
+	limited.releaseInflight(limited.ensureSlot())
 
 	if v := metrics.LimitInflightValue(id.PublicModel, id.Upstream, id.UpstreamModel); v < 0 {
 		t.Fatalf("inflight = %v, must not be negative", v)
@@ -45,7 +45,7 @@ func TestLimitInflightDroppedAfterDrainedSlotRemoved(t *testing.T) {
 	}
 
 	registry.SetActiveLimits(map[LimitIdentity]struct{}{})
-	limited.releaseInflight(limited.slot)
+	limited.releaseInflight(limited.ensureSlot())
 
 	if registry.SlotIfExists(id) != nil {
 		t.Fatal("expected drained slot removed from registry")

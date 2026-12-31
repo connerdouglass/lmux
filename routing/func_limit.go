@@ -38,14 +38,16 @@ func Limit(model Model, max int, opts ...LimitOption) Model {
 	for _, opt := range opts {
 		opt(lm)
 	}
-	if lm.registry != nil && lm.slot == nil {
+	if lm.registry != nil && lm.slot.Load() == nil {
 		id := lm.identity
 		if id.PublicModel == "" && id.Path == "" {
 			upstream, upstreamModel := UpstreamLabels(model)
 			id.Upstream = upstream
 			id.UpstreamModel = upstreamModel
 		}
-		lm.slot = lm.registry.StageCapacity(id, lm.max)
+		if s := lm.registry.StageCapacity(id, lm.max); s != nil {
+			lm.slot.Store(s)
+		}
 	}
 	return lm
 }
@@ -55,12 +57,13 @@ type limitModel struct {
 	max      int32
 	registry *LimitRegistry
 	identity LimitIdentity
-	slot     *LimitSlot
+	slot     atomic.Pointer[LimitSlot]
 
 	inFlight     atomic.Int32
 	metricSource *metrics.LimitSource
 
-	startup sync.Once
+	startup  sync.Once
+	slotInit sync.Once
 }
 
 func (lm *limitModel) routingChildModels() []Model {
@@ -105,14 +108,19 @@ func (lm *limitModel) Startup(ctx context.Context) error {
 }
 
 func (lm *limitModel) ensureSlot() *LimitSlot {
-	if lm.slot != nil {
-		return lm.slot
+	if s := lm.slot.Load(); s != nil {
+		return s
 	}
 	if lm.registry == nil {
 		return nil
 	}
-	lm.slot = lm.registry.Slot(lm.identity)
-	return lm.slot
+	lm.slotInit.Do(func() {
+		if lm.slot.Load() != nil {
+			return
+		}
+		lm.slot.Store(lm.registry.Slot(lm.identity))
+	})
+	return lm.slot.Load()
 }
 
 func (lm *limitModel) releaseInflight(slot *LimitSlot) {
@@ -208,8 +216,8 @@ func (lm *limitModel) InFlight() int {
 func LimitSlotForTests(model Model) *LimitSlot {
 	var slot *LimitSlot
 	walkLimitModels(model, map[Model]struct{}{}, func(lm *limitModel) {
-		if slot == nil && lm.slot != nil {
-			slot = lm.slot
+		if slot == nil {
+			slot = lm.ensureSlot()
 		}
 	})
 	return slot

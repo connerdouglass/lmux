@@ -16,7 +16,7 @@ func TestLimitRegistrySharesSlotsForSameIdentity(t *testing.T) {
 	a := Limit(inner, 1, WithLimitRegistry(registry), WithLimitIdentity(identity)).(*limitModel)
 	b := Limit(inner, 1, WithLimitRegistry(registry), WithLimitIdentity(identity)).(*limitModel)
 
-	if a.slot != b.slot {
+	if a.ensureSlot() != b.ensureSlot() {
 		t.Fatal("expected shared limit slot for same identity")
 	}
 }
@@ -34,7 +34,7 @@ func TestLimitRegistrySeparatesDistinctExpressions(t *testing.T) {
 		WithLimitIdentity(LimitIdentity{PublicModel: "b", Path: "0", Upstream: "u", UpstreamModel: "local"}),
 	).(*limitModel)
 
-	if one.slot == two.slot {
+	if one.ensureSlot() == two.ensureSlot() {
 		t.Fatal("expected separate slots for different public models")
 	}
 
@@ -57,11 +57,11 @@ func TestLimitRegistryMaxIncreaseRespectsInFlight(t *testing.T) {
 	}
 
 	second := Limit(inner, 2, WithLimitRegistry(registry), WithLimitIdentity(id)).(*limitModel)
-	if first.slot != second.slot {
+	if first.ensureSlot() != second.ensureSlot() {
 		t.Fatal("expected same slot after max increase")
 	}
-	if second.slot.Max() != 2 {
-		t.Fatalf("max = %d, want 2", second.slot.Max())
+	if second.ensureSlot().Max() != 2 {
+		t.Fatalf("max = %d, want 2", second.ensureSlot().Max())
 	}
 	if !second.tryAcquire() {
 		t.Fatal("expected one additional slot after max 1 -> 2 with one held")
@@ -85,19 +85,19 @@ func TestLimitRegistryMaxDecreaseBlocksUntilDrain(t *testing.T) {
 	}
 
 	reduced := Limit(inner, 1, WithLimitRegistry(registry), WithLimitIdentity(id)).(*limitModel)
-	if reduced.slot.Max() != 1 {
-		t.Fatalf("max = %d, want 1", reduced.slot.Max())
+	if reduced.ensureSlot().Max() != 1 {
+		t.Fatalf("max = %d, want 1", reduced.ensureSlot().Max())
 	}
 	if reduced.tryAcquire() {
 		t.Fatal("expected acquire blocked while in-flight exceeds new max")
 	}
 
-	wrapper.slot.inFlight.Add(-1)
+	wrapper.ensureSlot().inFlight.Add(-1)
 	if reduced.tryAcquire() {
 		t.Fatal("expected acquire blocked with in-flight still at new max")
 	}
 
-	wrapper.slot.inFlight.Add(-1)
+	wrapper.ensureSlot().inFlight.Add(-1)
 	if !reduced.tryAcquire() {
 		t.Fatal("expected acquire after in-flight dropped below new max")
 	}
