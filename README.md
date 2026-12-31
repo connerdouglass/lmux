@@ -86,6 +86,7 @@ For native binaries and homelab routing patterns (local/cloud fallback, multi-GP
 - **[Getting started](https://lmux.sh/getting-started)** — Docker, binaries, first request
 - **[Inference routing cookbook](https://lmux.sh/cookbook)** — practical homelab recipes (recommended)
 - [Configuration reference](https://lmux.sh/configuration) — syntax, upstreams, models, maps
+- [Hot reload](https://lmux.sh/reload) — `lmux reload`, SIGHUP, and Docker `exec`
 - [Builtin functions](https://lmux.sh/functions) — `priority`, `race`, `classify`, and others
 - [API compatibility](https://lmux.sh/api-compatibility) · [Observability](https://lmux.sh/observability)
 - [Examples index](https://lmux.sh/examples) — links into the cookbook and `docs/examples/*.conf` files

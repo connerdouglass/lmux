@@ -26,6 +26,9 @@ Prometheus metrics are served on port `9992` at `/metrics`. lmux also exposes th
 | `lmux_limit_rejections_total` | Counter | `model`, `upstream`, `upstream_model` | Requests rejected because `limit()` had no free slots. |
 | `lmux_model_healthy` | Gauge | `upstream`, `label` | `1` when `healthy()` marks the candidate up, otherwise `0`. `upstream` is the configured upstream name; `label` is the candidate’s `Label()` (the `label()` combinator name when `label()` wraps the candidate inside `healthy()`, otherwise the wrapped upstream model name). |
 | `lmux_model_loaded` | Gauge | `upstream`, `label` | Same label semantics as `lmux_model_healthy`; updated only from `loaded()` probes. |
+| `lmux_config_reloads_total` | Counter | `result` | Configuration reload attempts (`success` or `failure`). |
+| `lmux_config_last_reload_success_timestamp_seconds` | Gauge | — | Unix time of the last successful reload. |
+| `lmux_config_generation` | Gauge | `config_hash` | Active configuration generation number (short hash label). |
 
 Label cardinality is bounded to values from configuration: public model names, upstream names from `upstream { ... }` blocks, upstream model strings, and the fixed `_unknown` and `_none` sentinel labels (`_unknown` for unrecognized public models on rejected chat requests, `_none` for combinator exhaustion without an upstream invoke). The `label()` routing helper does not change Prometheus upstream labels; failover and upstream metrics use configured upstream names.
 

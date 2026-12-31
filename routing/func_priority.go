@@ -23,6 +23,10 @@ func (pm *priorityModel) Label() string {
 	return "priority"
 }
 
+func (pm *priorityModel) routingChildModels() []Model {
+	return pm.models
+}
+
 func (pm *priorityModel) Startup(ctx context.Context) error {
 	return pm.startupOnce.Startup(ctx, pm.models)
 }

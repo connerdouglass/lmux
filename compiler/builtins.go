@@ -99,7 +99,7 @@ func RegisterBuiltins(registry *Registry) error {
 				{Name: "interval", Type: TypeDuration},
 			},
 			Returns: TypeModel,
-			Compile: compileHealthy,
+			Compile: compileHealthyFor(registry),
 		},
 
 		{
@@ -121,7 +121,7 @@ func RegisterBuiltins(registry *Registry) error {
 				{Name: "max", Type: TypeNumber},
 			},
 			Returns: TypeModel,
-			Compile: compileLimit,
+			Compile: compileLimitFor(registry),
 		},
 
 		{
@@ -210,7 +210,57 @@ func modelCombinator(
 	}
 }
 
-func compileLimit(args []Value) (Value, error) {
+func compileLimitFor(registry *Registry) func([]Value) (Value, error) {
+	return func(args []Value) (Value, error) {
+		return compileLimit(registry, args)
+	}
+}
+
+func limitOptions(registry *Registry) []routing.LimitOption {
+	if registry == nil || registry.limitRegistry == nil {
+		return nil
+	}
+	return []routing.LimitOption{
+		routing.WithLimitRegistry(registry.limitRegistry),
+	}
+}
+
+func compileHealthyFor(registry *Registry) func([]Value) (Value, error) {
+	return func(args []Value) (Value, error) {
+		return compileHealthy(registry, args)
+	}
+}
+
+func compileHealthy(registry *Registry, args []Value) (Value, error) {
+	model, err := AsModel(args[0])
+	if err != nil {
+		return nil, err
+	}
+
+	interval, err := AsDuration(args[1])
+	if err != nil {
+		return nil, err
+	}
+
+	if interval <= 0 {
+		return nil, fmt.Errorf("health check interval must be positive")
+	}
+
+	return ModelValue{
+		Model: routing.Healthy(model, interval, healthyOptions(registry)...),
+	}, nil
+}
+
+func healthyOptions(registry *Registry) []routing.HealthyOption {
+	if registry == nil || registry.healthRegistry == nil {
+		return nil
+	}
+	return []routing.HealthyOption{
+		routing.WithHealthRegistry(registry.healthRegistry),
+	}
+}
+
+func compileLimit(registry *Registry, args []Value) (Value, error) {
 	model, err := AsModel(args[0])
 	if err != nil {
 		return nil, err
@@ -228,27 +278,7 @@ func compileLimit(args []Value) (Value, error) {
 	}
 
 	return ModelValue{
-		Model: routing.Limit(model, int(max)),
-	}, nil
-}
-
-func compileHealthy(args []Value) (Value, error) {
-	model, err := AsModel(args[0])
-	if err != nil {
-		return nil, err
-	}
-
-	interval, err := AsDuration(args[1])
-	if err != nil {
-		return nil, err
-	}
-
-	if interval <= 0 {
-		return nil, fmt.Errorf("health check interval must be positive")
-	}
-
-	return ModelValue{
-		Model: routing.Healthy(model, interval),
+		Model: routing.Limit(model, int(max), limitOptions(registry)...),
 	}, nil
 }
 

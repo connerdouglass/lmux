@@ -102,7 +102,7 @@ export default defineConfig({
         text: "Docs",
         link: "/getting-started",
         activeMatch:
-          "/(getting-started|cookbook|configuration|functions|api-compatibility|observability)/",
+          "/(getting-started|cookbook|configuration|functions|api-compatibility|observability|reload)/",
       },
       { text: "Cookbook", link: "/cookbook" },
       {
@@ -129,6 +129,7 @@ export default defineConfig({
         text: "Reference",
         items: [
           { text: "Configuration", link: "/configuration" },
+          { text: "Hot reload", link: "/reload" },
           { text: "Builtin functions", link: "/functions" },
           { text: "API compatibility", link: "/api-compatibility" },
           { text: "Observability", link: "/observability" },

@@ -17,6 +17,8 @@ type Options struct {
 	Registry        *Registry
 	UpstreamFactory UpstreamFactory
 	LookupEnv       func(string) (string, bool)
+	LimitRegistry   *routing.LimitRegistry
+	HealthRegistry  *routing.HealthRegistry
 }
 
 type Program struct {
@@ -29,6 +31,8 @@ type Compiler struct {
 	registry        *Registry
 	upstreamFactory UpstreamFactory
 	lookupEnv       func(string) (string, bool)
+	limitRegistry   *routing.LimitRegistry
+	healthRegistry  *routing.HealthRegistry
 }
 
 func New(opts Options) (*Compiler, error) {
@@ -52,6 +56,8 @@ func New(opts Options) (*Compiler, error) {
 		registry:        opts.Registry,
 		upstreamFactory: opts.UpstreamFactory,
 		lookupEnv:       opts.LookupEnv,
+		limitRegistry:   opts.LimitRegistry,
+		healthRegistry:  opts.HealthRegistry,
 	}, nil
 }
 
@@ -72,6 +78,11 @@ type compilation struct {
 func (c *Compiler) Compile(config *dsl.Config) (*Program, error) {
 	if config == nil {
 		return nil, fmt.Errorf("configuration is nil")
+	}
+
+	if c.registry != nil {
+		c.registry.limitRegistry = c.limitRegistry
+		c.registry.healthRegistry = c.healthRegistry
 	}
 
 	state := &compilation{

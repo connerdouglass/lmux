@@ -4,10 +4,19 @@ import (
 	"context"
 	"net/http"
 	"sync"
-	"sync/atomic"
 
 	"github.com/connerdouglass/lmux/metrics"
 )
+
+// LimitOption configures optional limit() behavior.
+type LimitOption func(*limitModel)
+
+// WithLimitRegistry shares in-flight slots across config generations.
+func WithLimitRegistry(registry *LimitRegistry) LimitOption {
+	return func(lm *limitModel) {
+		lm.registry = registry
+	}
+}
 
 // Limit wraps model so at most max requests are in flight at once. When the
 // limit is reached, Invoke returns ErrConcurrencyLimit immediately; parent
@@ -16,22 +25,38 @@ import (
 // A slot is acquired at the start of Invoke and released when the response
 // body is fully closed, including after streaming completes. Health checks,
 // loaded probes, and startup do not acquire slots.
-func Limit(model Model, max int) Model {
+func Limit(model Model, max int, opts ...LimitOption) Model {
 	if max < 1 {
 		panic("limit: max must be positive")
 	}
-	return &limitModel{
+	lm := &limitModel{
 		model: model,
 		max:   int32(max),
 	}
+	for _, opt := range opts {
+		opt(lm)
+	}
+	if lm.slot == nil {
+		if lm.registry != nil {
+			lm.slot = lm.registry.Slot(model, lm.max)
+		} else {
+			lm.slot = &LimitSlot{Max: lm.max}
+		}
+	}
+	return lm
 }
 
 type limitModel struct {
 	model    Model
 	max      int32
-	inFlight atomic.Int32
+	registry *LimitRegistry
+	slot     *LimitSlot
 
 	startup sync.Once
+}
+
+func (lm *limitModel) routingChildModels() []Model {
+	return []Model{lm.model}
 }
 
 func (lm *limitModel) Label() string {
@@ -46,7 +71,9 @@ func (lm *limitModel) Startup(ctx context.Context) error {
 	var err error
 	lm.startup.Do(func() {
 		upstream, upstreamModel := UpstreamLabels(lm.model)
-		metrics.LimitCapacity.WithLabelValues(upstream, upstreamModel).Set(float64(lm.max))
+		capacity := float64(lm.slot.Max)
+		metrics.LimitCapacity.WithLabelValues(upstream, upstreamModel).Set(capacity)
+		metrics.LimitInflight.WithLabelValues(upstream, upstreamModel).Set(float64(lm.slot.inFlight.Load()))
 		err = lm.model.Startup(ctx)
 	})
 	return err
@@ -60,7 +87,7 @@ func (lm *limitModel) Invoke(req *http.Request) (*http.Response, error) {
 	}
 
 	release := releaseOnce(func() {
-		lm.inFlight.Add(-1)
+		lm.slot.inFlight.Add(-1)
 		upstream, upstreamModel := UpstreamLabels(lm.model)
 		metrics.LimitInflight.WithLabelValues(upstream, upstreamModel).Dec()
 	})
@@ -87,12 +114,13 @@ func (lm *limitModel) Invoke(req *http.Request) (*http.Response, error) {
 }
 
 func (lm *limitModel) tryAcquire() bool {
+	slot := lm.slot
 	for {
-		current := lm.inFlight.Load()
-		if current >= lm.max {
+		current := slot.inFlight.Load()
+		if current >= slot.Max {
 			return false
 		}
-		if lm.inFlight.CompareAndSwap(current, current+1) {
+		if slot.inFlight.CompareAndSwap(current, current+1) {
 			upstream, upstreamModel := UpstreamLabels(lm.model)
 			metrics.LimitInflight.WithLabelValues(upstream, upstreamModel).Inc()
 			return true
@@ -110,5 +138,5 @@ func (lm *limitModel) Loaded(ctx context.Context) (bool, error) {
 
 // InFlight returns the number of active slots (for tests).
 func (lm *limitModel) InFlight() int {
-	return int(lm.inFlight.Load())
+	return int(lm.slot.inFlight.Load())
 }

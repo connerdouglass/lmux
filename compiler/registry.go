@@ -3,6 +3,8 @@ package compiler
 import (
 	"fmt"
 	"strings"
+
+	"github.com/connerdouglass/lmux/routing"
 )
 
 type Parameter struct {
@@ -185,6 +187,9 @@ func mentionsGeneric(f Function, generic Type) bool {
 
 type Registry struct {
 	functions map[string]Function
+
+	limitRegistry  *routing.LimitRegistry
+	healthRegistry *routing.HealthRegistry
 }
 
 func NewRegistry() *Registry {
