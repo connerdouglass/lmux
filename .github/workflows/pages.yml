@@ -40,7 +40,6 @@ jobs:
           LMUX_BIN: ${{ github.workspace }}/lmux
         run: |
           npm ci
-          npx playwright install chromium
           npm run build
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4

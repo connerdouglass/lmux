@@ -135,5 +135,9 @@ jobs:
           LMUX_BIN: ${{ github.workspace }}/lmux
         run: |
           npm ci
-          npx playwright install chromium
           npm run build
+      - name: Check hero layout
+        working-directory: site
+        run: |
+          npx playwright install chromium
+          npm run check:hero-layout

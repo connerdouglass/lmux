@@ -7,7 +7,7 @@
     "prebuild": "node scripts/render-hero-snippet.mjs && node scripts/stage-public.mjs",
     "validate:snippets": "node scripts/validate-snippets.mjs",
     "check:hero-layout": "node scripts/check-hero-layout.mjs",
-    "build": "npm run prebuild && npm run validate:snippets && vitepress build && node scripts/verify-dist.mjs && npm run check:hero-layout",
+    "build": "npm run prebuild && npm run validate:snippets && vitepress build && node scripts/verify-dist.mjs",
     "preview": "vitepress preview"
   },
   "devDependencies": {

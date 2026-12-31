@@ -5,30 +5,19 @@ import { chromium } from "playwright";
 
 const siteDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const baseUrl = "http://127.0.0.1:4173";
-const widths = [375, 960, 1024, 1280, 1440, 1920];
+const widths = [375, 768, 960, 1100, 1280, 1440];
+const STACK_MAX = 1199;
+const SIDE_BY_SIDE_MIN = 1200;
+const CENTER_TOLERANCE_PX = 3;
 
 function overlapsXY(a, b, gap = 0) {
-  const x =
-    a.right + gap > b.left && b.right + gap > a.left;
-  const y =
-    a.bottom + gap > b.top && b.bottom + gap > a.top;
+  const x = a.right + gap > b.left && b.right + gap > a.left;
+  const y = a.bottom + gap > b.top && b.bottom + gap > a.top;
   return x && y;
 }
 
-function boxesFrom(page, selectors) {
-  return page.evaluate((sels) => {
-    const out = {};
-    for (const [key, sel] of Object.entries(sels)) {
-      const el = document.querySelector(sel);
-      if (!el) {
-        out[key] = null;
-        continue;
-      }
-      const r = el.getBoundingClientRect();
-      out[key] = { top: r.top, left: r.left, right: r.right, bottom: r.bottom };
-    }
-    return out;
-  }, selectors);
+function centerX(box) {
+  return (box.left + box.right) / 2;
 }
 
 async function waitForServer(ms = 15000) {
@@ -74,39 +63,77 @@ try {
       );
     }
 
-    const box = await boxesFrom(page, {
-      heading: ".VPHomeHero .heading",
-      tagline: ".VPHomeHero .tagline",
-      card: ".VPHomeHero .hero-config-wrap pre",
-      actions: ".VPHomeHero .actions",
+    const data = await page.evaluate(() => {
+      const rect = (sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { top: r.top, left: r.left, right: r.right, bottom: r.bottom };
+      };
+      const pre = document.querySelector(".VPHomeHero .hero-config-wrap pre");
+      const wrap = document.querySelector(".VPHomeHero .hero-config-wrap");
+      const preAlign = pre ? getComputedStyle(pre).textAlign : "";
+      const wrapAlign = wrap ? getComputedStyle(wrap).textAlign : "";
+      return {
+        heading: rect(".VPHomeHero .heading"),
+        name: rect(".VPHomeHero .name"),
+        tagline: rect(".VPHomeHero .tagline"),
+        card: rect(".VPHomeHero .hero-config-wrap pre"),
+        actions: rect(".VPHomeHero .actions"),
+        preAlign,
+        wrapAlign,
+      };
     });
 
-    if (!box.card || !box.heading) {
+    const { heading, name, tagline, card, actions, preAlign, wrapAlign } = data;
+
+    if (!card || !heading) {
       errors.push(`${width}px: missing hero elements`);
       continue;
     }
 
-    if (box.tagline && overlapsXY(box.tagline, box.card, 8)) {
+    for (const [label, align] of [
+      ["pre", preAlign],
+      ["wrap", wrapAlign],
+    ]) {
+      if (align && align !== "left" && align !== "start") {
+        errors.push(`${width}px: snippet ${label} text-align is ${align}, expected left`);
+      }
+    }
+
+    if (tagline && overlapsXY(tagline, card, 8)) {
       errors.push(`${width}px: tagline overlaps config card`);
     }
-    if (overlapsXY(box.heading, box.card, 8)) {
+    if (overlapsXY(heading, card, 8)) {
       errors.push(`${width}px: heading overlaps config card`);
     }
 
-    const sideBySide = box.card.left >= box.heading.right + 16;
+    const sideBySide = card.left >= heading.right + 16;
 
-    if (width >= 1200) {
+    if (width >= SIDE_BY_SIDE_MIN) {
       if (!sideBySide) {
         errors.push(
-          `${width}px: expected text and config card side-by-side (card left ${Math.round(box.card.left)}, heading right ${Math.round(box.heading.right)})`,
+          `${width}px: expected text and config card side-by-side (card left ${Math.round(card.left)}, heading right ${Math.round(heading.right)})`,
         );
       }
-    } else if (box.actions) {
-      if (box.card.top < box.actions.bottom - 4) {
+    } else {
+      if (actions && card.top < actions.bottom - 4) {
         errors.push(`${width}px: config card should sit below action buttons`);
       }
-      if (sideBySide && box.card.left < box.heading.right) {
+      if (sideBySide && card.left < heading.right) {
         errors.push(`${width}px: columns should stack, not sit side-by-side`);
+      }
+
+      const titleBlock = name ?? heading;
+      const centers = [titleBlock, tagline, actions].filter(Boolean).map(centerX);
+      if (centers.length >= 2) {
+        const minC = Math.min(...centers);
+        const maxC = Math.max(...centers);
+        if (maxC - minC > CENTER_TOLERANCE_PX) {
+          errors.push(
+            `${width}px: hero text block misaligned (center spread ${(maxC - minC).toFixed(1)}px)`,
+          );
+        }
       }
     }
   }

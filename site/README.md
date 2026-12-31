@@ -7,7 +7,6 @@ Static site built with [VitePress](https://vitepress.dev/). Markdown source live
 ```sh
 cd site
 npm ci
-npx playwright install chromium
 npm run dev
 ```
 
@@ -23,11 +22,17 @@ go build -o lmux ./cmd
 
 cd site
 npm ci
-npx playwright install chromium
 npm run build
 ```
 
-`LMUX_BIN` overrides the default path (`../lmux` relative to the repo root). The build also runs `check:hero-layout` against the production output (starts `vitepress preview` briefly).
+`LMUX_BIN` overrides the default path (`../lmux` relative to the repo root).
+
+Pull-request CI runs `npm run check:hero-layout` (Playwright against `vitepress preview`). To run it locally after a build:
+
+```sh
+npx playwright install chromium
+npm run check:hero-layout
+```
 
 Output directory: `site/.vitepress/dist` (upload this folder to any static host).
 

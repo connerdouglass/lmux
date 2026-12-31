@@ -60,6 +60,12 @@ html:not(.dark) .hero-config-wrap.vp-code pre.shiki {
   max-width: 100%;
   min-width: 0;
   box-sizing: border-box;
+  text-align: left;
+}
+
+.hero-config-wrap pre.shiki,
+.hero-config-wrap code {
+  text-align: left;
 }
 
 .hero-config-wrap pre.shiki {
@@ -79,6 +85,17 @@ html:not(.dark) .hero-config-wrap.vp-code pre.shiki {
   .hero-config-wrap pre.shiki {
     font-size: 0.78rem;
     padding: 1.15rem 1.25rem;
+  }
+}
+
+@media (min-width: 1200px) {
+  .VPHome .VPHero.has-image .hero-config-wrap {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .hero-config-wrap pre.shiki {
+    padding-inline: 1.3rem;
   }
 }
 
@@ -168,6 +185,29 @@ html:not(.dark) .hero-config-wrap.vp-code pre.shiki {
 
   .VPHome .VPHero.has-image .actions {
     justify-content: center;
+  }
+
+  .VPHome .VPHero.has-image .heading {
+    align-items: center;
+  }
+
+  .VPHome .VPHero.has-image .name,
+  .VPHome .VPHero.has-image .text,
+  .VPHome .VPHero.has-image .tagline {
+    margin-left: auto !important;
+    margin-right: auto !important;
+  }
+
+  .VPHome .VPHero.has-image .image-container {
+    display: flex;
+    justify-content: center;
+  }
+
+  .VPHome .VPHero.has-image .hero-config-wrap {
+    width: fit-content;
+    max-width: min(100%, 38rem);
+    margin-inline: auto;
+    text-align: left;
   }
 }
 
