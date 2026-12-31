@@ -20,14 +20,14 @@ Prometheus metrics are served on port `9992` at `/metrics`. lmux also exposes th
 | `lmux_upstream_time_to_first_token_seconds` | Histogram | `upstream`, `upstream_model` | Streaming only: time from when lmux sends the request to that upstream until its first non-empty streamed token arrives. Measures only that server’s latency (no failover time). |
 | `lmux_inflight_requests` | Gauge | `model` | In-flight routed chat completion requests per public model. |
 | `lmux_upstream_requests_total` | Counter | `model`, `upstream`, `upstream_model`, `outcome` | Each routing candidate attempt (`outcome`: `success`, `error`, `timeout`, `rate_limited`, `unavailable`). |
-| `lmux_failovers_total` | Counter | `model`, `from_upstream`, `reason` | Times lmux advanced to another candidate after a failed try (`reason` uses the same bounded values as upstream outcomes, plus `limit` for `limit()` rejections). Not incremented when the last candidate fails. |
+| `lmux_failovers_total` | Counter | `model`, `from_upstream`, `reason` | Times lmux advanced to another candidate after a failed try (`reason` uses the same bounded values as upstream outcomes, plus `limit` for `limit()` rejections). Not incremented when the last candidate fails. `from_upstream` is the configured upstream that failed; when a multi-candidate combinator exhausts candidates without a specific upstream invoke (for example `loaded()` with no loaded model), it is `_none`. Routing builtin names never appear as upstream labels. |
 | `lmux_limit_inflight` | Gauge | `upstream`, `upstream_model` | Active slots held inside a `limit()` wrapper. |
 | `lmux_limit_capacity` | Gauge | `upstream`, `upstream_model` | Configured concurrency for a `limit()` wrapper. |
 | `lmux_limit_rejections_total` | Counter | `model`, `upstream`, `upstream_model` | Requests rejected because `limit()` had no free slots. |
 | `lmux_model_healthy` | Gauge | `upstream`, `label` | `1` when `healthy()` marks the candidate up, otherwise `0`. `upstream` is the configured upstream name; `label` is the candidate’s `Label()` (the `label()` combinator name when `label()` wraps the candidate inside `healthy()`, otherwise the wrapped upstream model name). |
 | `lmux_model_loaded` | Gauge | `upstream`, `label` | Same label semantics as `lmux_model_healthy`; updated only from `loaded()` probes. |
 
-Label cardinality is bounded to values from configuration: public model names, upstream names from `upstream { ... }` blocks, upstream model strings, and the fixed `_unknown` public model label. The `label()` routing helper does not change Prometheus upstream labels; failover and upstream metrics use configured upstream names.
+Label cardinality is bounded to values from configuration: public model names, upstream names from `upstream { ... }` blocks, upstream model strings, and the fixed `_unknown` and `_none` sentinel labels (`_unknown` for unrecognized public models on rejected chat requests, `_none` for combinator exhaustion without an upstream invoke). The `label()` routing helper does not change Prometheus upstream labels; failover and upstream metrics use configured upstream names.
 
 ### Example PromQL
 

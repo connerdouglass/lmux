@@ -47,8 +47,10 @@ func (lm *loadedModel) Invoke(req *http.Request) (*http.Response, error) {
 	}
 
 	var allErrors []error
+	var lastProbed Model
 
 	for i, model := range lm.models {
+		lastProbed = model
 		loaded, err := model.Loaded(req.Context())
 		if err != nil {
 			logger.Warn("loaded check failed",
@@ -81,14 +83,19 @@ func (lm *loadedModel) Invoke(req *http.Request) (*http.Response, error) {
 			"index", i,
 			"model", model.Label(),
 		)
-		return model.Invoke(req)
+		res, err := model.Invoke(req)
+		if err != nil {
+			return nil, wrapFailedCandidate(model, err)
+		}
+		return res, nil
 	}
 
 	if len(allErrors) > 0 {
-		return nil, errors.Join(append([]error{ErrNotLoaded}, allErrors...)...)
+		joined := errors.Join(append([]error{ErrNotLoaded}, allErrors...)...)
+		return nil, wrapFailedCandidate(lastProbed, joined)
 	}
 
-	return nil, ErrNotLoaded
+	return nil, wrapFailedCandidate(MetricsNoUpstreamModel, ErrNotLoaded)
 }
 
 func (lm *loadedModel) Ping(ctx context.Context) (bool, error) {

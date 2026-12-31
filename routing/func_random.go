@@ -48,11 +48,13 @@ func (rm *randomModel) Invoke(req *http.Request) (*http.Response, error) {
 	logger.Debug("shuffled random candidates", "order", indices)
 
 	var allErrors []error
+	var lastTried Model
 
 	for attempt, i := range indices {
 		logger.Debug("trying random candidate", "index", i)
 
 		model := rm.models[i]
+		lastTried = model
 		res, err := model.Invoke(req)
 		if err != nil {
 			logger.Warn("random candidate failed",
@@ -70,7 +72,10 @@ func (rm *randomModel) Invoke(req *http.Request) (*http.Response, error) {
 		return res, nil
 	}
 
-	return nil, errors.Join(allErrors...)
+	if lastTried == nil {
+		return nil, errors.Join(allErrors...)
+	}
+	return nil, wrapFailedCandidate(lastTried, errors.Join(allErrors...))
 }
 
 func (rm *randomModel) Ping(ctx context.Context) (bool, error) {

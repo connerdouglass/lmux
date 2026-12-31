@@ -12,11 +12,28 @@ func UpstreamLabels(m Model) (upstream, upstreamModel string) {
 		if !ok {
 			break
 		}
-		m = inner.InnerForMetrics()
+		next := inner.InnerForMetrics()
+		if next == nil {
+			break
+		}
+		m = next
 	}
 	if m == nil {
 		return "unknown", "unknown"
 	}
 	name := m.Label()
+	if routingCombinatorMetricLabel(name) {
+		return MetricsNoUpstream, MetricsNoUpstream
+	}
 	return name, name
+}
+
+func routingCombinatorMetricLabel(label string) bool {
+	switch label {
+	case "priority", "random", "race", "loaded", "healthy",
+		"if", "override", "match", "classify", "label", "limit":
+		return true
+	default:
+		return false
+	}
 }
