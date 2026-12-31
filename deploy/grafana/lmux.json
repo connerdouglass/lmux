@@ -251,13 +251,14 @@
       },
       "targets": [
         {
-          "expr": "sum by (from_upstream) (increase(lmux_failovers_total{model=~\"$model\"}[$__interval]))",
+          "expr": "sum by (from_upstream) (increase(lmux_failovers_total{model=~\"$model\"}[$__rate_interval]))",
           "legendFormat": "{{from_upstream}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
-          }
+          },
+          "interval": "1m"
         }
       ],
       "options": {
@@ -274,7 +275,9 @@
             "stacking": {
               "mode": "none"
             }
-          }
+          },
+          "decimals": 0,
+          "min": 0
         }
       }
     },
@@ -294,13 +297,14 @@
       },
       "targets": [
         {
-          "expr": "sum by (reason) (increase(lmux_failovers_total{model=~\"$model\"}[$__interval]))",
+          "expr": "sum by (reason) (increase(lmux_failovers_total{model=~\"$model\"}[$__rate_interval]))",
           "legendFormat": "{{reason}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
-          }
+          },
+          "interval": "1m"
         }
       ],
       "options": {
@@ -317,7 +321,9 @@
             "stacking": {
               "mode": "none"
             }
-          }
+          },
+          "decimals": 0,
+          "min": 0
         }
       }
     },
@@ -419,13 +425,14 @@
       },
       "targets": [
         {
-          "expr": "sum by (upstream, outcome) (increase(lmux_upstream_requests_total{model=~\"$model\",upstream=~\"$upstream\"}[$__interval]))",
+          "expr": "sum by (upstream, outcome) (increase(lmux_upstream_requests_total{model=~\"$model\",upstream=~\"$upstream\"}[$__rate_interval]))",
           "legendFormat": "{{upstream}} ({{outcome}})",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
-          }
+          },
+          "interval": "1m"
         }
       ],
       "options": {
@@ -442,13 +449,15 @@
             "stacking": {
               "mode": "normal"
             }
-          }
+          },
+          "decimals": 0,
+          "min": 0
         }
       }
     },
     {
       "id": 5,
-      "title": "Request rate",
+      "title": "Requests (interval)",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -462,13 +471,14 @@
       },
       "targets": [
         {
-          "expr": "sum by (model, status) (rate(lmux_requests_total{model=~\"$model\"}[5m]))",
+          "expr": "sum by (model, status) (increase(lmux_requests_total{model=~\"$model\"}[$__rate_interval]))",
           "legendFormat": "{{model}} ({{status}})",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
-          }
+          },
+          "interval": "1m"
         }
       ],
       "options": {
@@ -479,13 +489,15 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps",
+          "unit": "short",
           "custom": {
-            "drawStyle": "line",
+            "drawStyle": "bars",
             "stacking": {
               "mode": "none"
             }
-          }
+          },
+          "decimals": 0,
+          "min": 0
         }
       }
     },
@@ -539,13 +551,14 @@
       },
       "targets": [
         {
-          "expr": "sum by (model) (increase(lmux_requests_total{model=~\"$model\",status=~\"4xx|5xx|other\"}[$__interval]))",
+          "expr": "sum by (model) (increase(lmux_requests_total{model=~\"$model\",status=~\"4xx|5xx|other\"}[$__rate_interval]))",
           "legendFormat": "{{model}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
-          }
+          },
+          "interval": "1m"
         }
       ],
       "options": {
@@ -562,7 +575,9 @@
             "stacking": {
               "mode": "none"
             }
-          }
+          },
+          "decimals": 0,
+          "min": 0
         }
       }
     },
@@ -582,13 +597,14 @@
       },
       "targets": [
         {
-          "expr": "sum by (upstream) (increase(lmux_limit_rejections_total{model=~\"$model\",upstream=~\"$upstream\"}[$__interval]))",
+          "expr": "sum by (upstream) (increase(lmux_limit_rejections_total{model=~\"$model\",upstream=~\"$upstream\"}[$__rate_interval]))",
           "legendFormat": "{{upstream}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
-          }
+          },
+          "interval": "1m"
         }
       ],
       "options": {
@@ -605,7 +621,9 @@
             "stacking": {
               "mode": "none"
             }
-          }
+          },
+          "decimals": 0,
+          "min": 0
         }
       }
     },
