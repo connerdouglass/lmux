@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="380" viewBox="0 0 360 380" role="img" aria-labelledby="arch-title-light-m">
+  <title id="arch-title-light-m">lmux architecture</title>
+  <defs>
+    <marker id="arrow-light-m" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 Z" fill="#0f766e"/>
+    </marker>
+    <style>
+      .label { font-family: Geist, ui-sans-serif, system-ui, sans-serif; fill: #18181b; }
+      .muted { font-family: Geist, ui-sans-serif, system-ui, sans-serif; fill: #52525b; }
+      .mark { fill: #0f766e; }
+      .local { fill: #f0fdfa; stroke: #99f6e4; }
+      .cloud { fill: #f4f4f5; stroke: #d4d4d8; }
+      .client { fill: #fafafa; stroke: #d4d4d8; }
+      .hub { fill: #ffffff; stroke: #0f766e; stroke-width: 2; }
+    </style>
+  </defs>
+  <rect class="client" x="18" y="16" width="100" height="40" rx="8" stroke-width="1.5"/>
+  <text class="label" x="68" y="41" text-anchor="middle" font-size="13" font-weight="500">AI agents</text>
+  <rect class="client" x="130" y="16" width="100" height="40" rx="8" stroke-width="1.5"/>
+  <text class="label" x="180" y="41" text-anchor="middle" font-size="13" font-weight="500">Chat UI</text>
+  <rect class="client" x="242" y="16" width="100" height="40" rx="8" stroke-width="1.5"/>
+  <text class="label" x="292" y="41" text-anchor="middle" font-size="12" font-weight="500">IDE &amp; Apps</text>
+  <line x1="180" y1="56" x2="180" y2="92" stroke="#0f766e" stroke-width="1.5" marker-end="url(#arrow-light-m)"/>
+  <rect class="hub" x="36" y="98" width="288" height="92" rx="12"/>
+  <text class="label mark" x="180" y="130" text-anchor="middle" font-size="20" font-weight="600">lmux</text>
+  <text class="muted" x="180" y="154" text-anchor="middle" font-size="13">Unified OpenAI-compatible endpoint</text>
+  <text class="muted" x="180" y="174" text-anchor="middle" font-size="13">Programmable routing policy</text>
+  <line x1="180" y1="190" x2="180" y2="228" stroke="#0f766e" stroke-width="1.5" marker-end="url(#arrow-light-m)"/>
+  <rect class="local" x="20" y="236" width="152" height="54" rx="8" stroke-width="1.5"/>
+  <text class="label" x="96" y="260" text-anchor="middle" font-size="13" font-weight="600">Gaming PC</text>
+  <text class="muted" x="96" y="278" text-anchor="middle" font-size="12">Local GPU 1</text>
+  <rect class="local" x="188" y="236" width="152" height="54" rx="8" stroke-width="1.5"/>
+  <text class="label" x="264" y="260" text-anchor="middle" font-size="13" font-weight="600">Home server</text>
+  <text class="muted" x="264" y="278" text-anchor="middle" font-size="12">Local GPU 2</text>
+  <rect class="local" x="20" y="306" width="152" height="54" rx="8" stroke-width="1.5"/>
+  <text class="label" x="96" y="330" text-anchor="middle" font-size="13" font-weight="600">MacBook</text>
+  <text class="muted" x="96" y="348" text-anchor="middle" font-size="12">Local inference</text>
+  <rect class="cloud" x="188" y="306" width="152" height="54" rx="8" stroke-width="1.5"/>
+  <text class="label" x="264" y="330" text-anchor="middle" font-size="13" font-weight="600">Cloud APIs</text>
+  <text class="muted" x="264" y="348" text-anchor="middle" font-size="12">Remote inference</text>
+</svg>

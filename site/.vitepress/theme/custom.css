@@ -1,5 +1,28 @@
 @import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap");
-@import url("https://cdn.jsdelivr.net/npm/geist@1.3.1/dist/fonts/geist-sans/style.css");
+
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/Geist-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/Geist-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/Geist-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
 
 :root {
   --vp-nav-logo-height: 30px;
@@ -135,13 +158,8 @@ html:not(.dark) .hero-config-wrap.vp-code pre.shiki {
   }
 
   .hero-config-wrap pre.shiki {
-    padding: 1.15rem 1.45rem;
-  }
-}
-
-@media (min-width: 1400px) {
-  .hero-config-wrap pre.shiki {
-    padding: 1.15rem 1.55rem 1.15rem 1.45rem;
+    font-size: 0.73rem;
+    padding: 1.15rem 1.35rem;
   }
 }
 
@@ -163,10 +181,10 @@ html:not(.dark) .hero-config-wrap.vp-code pre.shiki {
   }
 
   .VPHome .VPHero.has-image .image {
-    flex: 0 1 26rem !important;
+    flex: 0 1 29rem !important;
     flex-grow: 0 !important;
     min-width: 0;
-    max-width: min(26rem, 42%);
+    max-width: min(29rem, 46%);
     width: auto !important;
     margin: 0 !important;
     order: 2 !important;
@@ -282,6 +300,14 @@ html:not(.dark) .hero-config-wrap.vp-code pre.shiki {
   }
 }
 
+@media (max-width: 639px) {
+  .VPHome .VPHero .heading .text {
+    font-size: clamp(1.4375rem, 7.1vw, 2rem);
+    line-height: 1.18;
+    letter-spacing: -0.02em;
+  }
+}
+
 @media (max-width: 767px) {
   .VPHero .name:not(.hero-wordmark) {
     font-size: 2.25rem;
@@ -314,6 +340,12 @@ body.vp-home {
   color: var(--vp-c-brand-1);
 }
 
+.home-shell {
+  width: 100%;
+  max-width: 1152px;
+  margin-inline: auto;
+}
+
 .home-section-title {
   font-family: "Geist", var(--vp-font-family-base);
   font-size: 1.5rem;
@@ -324,16 +356,32 @@ body.vp-home {
   color: var(--vp-c-text-1);
 }
 
+.VPHome .VPFeatures {
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+@media (min-width: 640px) {
+  .VPHome .VPFeatures {
+    padding-left: 48px;
+    padding-right: 48px;
+  }
+}
+
+@media (min-width: 960px) {
+  .VPHome .VPFeatures {
+    padding-left: 64px;
+    padding-right: 64px;
+  }
+}
+
 .home-architecture {
   padding: 8px 24px 40px;
-  max-width: min(1152px, calc(100vw - 48px));
-  margin: 0 auto;
+  box-sizing: border-box;
 }
 
 .home-architecture__frame {
   width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
   border-radius: 12px;
   border: 1px solid var(--vp-c-divider);
   background: var(--vp-c-bg-soft);
@@ -341,10 +389,9 @@ body.vp-home {
   box-sizing: border-box;
 }
 
-.home-architecture__frame img {
+.home-architecture__img {
   display: block;
   width: 100%;
-  min-width: min(100%, 720px);
   height: auto;
   margin: 0 auto;
 }
@@ -359,20 +406,33 @@ body.vp-home {
   margin-inline: auto;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 640px) {
   .home-architecture {
     padding: 16px 48px 48px;
   }
+}
 
-  .home-architecture__frame img {
-    min-width: 0;
+@media (min-width: 960px) {
+  .home-architecture {
+    padding: 16px 64px 48px;
   }
 }
 
 .home-audiences {
   padding: 24px 24px 56px;
-  max-width: min(1152px, calc(100vw - 48px));
-  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+@media (min-width: 640px) {
+  .home-audiences {
+    padding: 24px 48px 56px;
+  }
+}
+
+@media (min-width: 960px) {
+  .home-audiences {
+    padding: 24px 64px 56px;
+  }
 }
 
 .home-audiences__grid {
@@ -415,10 +475,21 @@ body.vp-home {
 }
 
 .home-audience-card p {
-  margin: 0;
+  margin: 0 0 0.85rem;
   font-size: 0.9375rem;
   line-height: 1.55;
   color: var(--vp-c-text-2);
+}
+
+.home-audience-card__cta {
+  display: inline-block;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--vp-c-brand-1);
+}
+
+.home-audience-card:hover .home-audience-card__cta {
+  text-decoration: underline;
 }
 
 .home-audience-card code {

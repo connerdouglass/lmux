@@ -1,6 +1,6 @@
 ---
 layout: home
-title: lmux
+title: "lmux — Your AI infrastructure. One endpoint."
 titleTemplate: false
 description: lmux is a programmable LLM gateway. Route inference across your GPUs, local machines and cloud providers with a programmable configuration language.
 hero:
