@@ -6,9 +6,6 @@ import (
 	"github.com/connerdouglass/lmux/metrics"
 )
 
-var modelProbeLabelNames = []string{"upstream", "label"}
-var limitProbeLabelNames = []string{"upstream", "upstream_model"}
-
 // ActiveMetricLabels lists label sets that should exist after a reload.
 type ActiveMetricLabels struct {
 	PublicModels    map[string]struct{}
