@@ -12,7 +12,7 @@ import (
 // RecordUpstreamAttempt increments lmux_upstream_requests_total for one candidate try.
 func RecordUpstreamAttempt(req *http.Request, candidate Model, err error) {
 	publicModel := metrics.PublicModelFromContext(req.Context())
-	upstream, upstreamModel := UpstreamLabels(candidate)
+	upstream, upstreamModel := UpstreamLabels(metricCandidateFromError(err, candidate))
 	outcome := classifyUpstreamOutcome(req, err)
 
 	metrics.UpstreamRequestsTotal.WithLabelValues(
@@ -26,7 +26,7 @@ func RecordUpstreamAttempt(req *http.Request, candidate Model, err error) {
 // RecordFailover increments lmux_failovers_total when routing moves past a candidate.
 func RecordFailover(req *http.Request, candidate Model, err error) {
 	publicModel := metrics.PublicModelFromContext(req.Context())
-	upstream, _ := UpstreamLabels(candidate)
+	upstream, _ := UpstreamLabels(metricCandidateFromError(err, candidate))
 	reason := classifyFailoverReason(req, err)
 	metrics.FailoversTotal.WithLabelValues(publicModel, upstream, reason).Inc()
 }

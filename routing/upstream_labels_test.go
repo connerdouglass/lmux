@@ -50,27 +50,31 @@ func TestUpstreamLabelsThroughOverride(t *testing.T) {
 	}
 }
 
-func TestUpstreamLabelsThroughClassify(t *testing.T) {
-	target := &upstreamNamedStub{label: "llama", upstream: "b"}
-	cm := Classify(
-		&upstreamNamedStub{label: "classifier", upstream: "cls"},
-		map[string]Model{"x": target},
+func TestClassifyFailoverUsesChosenUpstream(t *testing.T) {
+	chosen := &upstreamNamedStub{label: "llama", upstream: "a", err: ErrUnhealthy}
+	backup := &metricsStub{label: "backup"}
+
+	classified := Classify(
+		&classifyStub{name: "classifier", reply: classifierReply("a")},
+		map[string]Model{"a": chosen},
 		nil,
 	)
 
-	upstream, model := UpstreamLabels(cm)
-	if upstream != "cls" || model != "classifier" {
-		t.Fatalf("classify without fallback: got (%q, %q), want (cls, classifier)", upstream, model)
+	req := classifyRequest(t)
+	req = req.WithContext(metrics.WithPublicModel(req.Context(), "demo"))
+
+	failures := metrics.FailoversTotal.WithLabelValues(
+		"demo", "a", metrics.OutcomeUnavailable,
+	)
+	before := metrics.CollectorValue(failures)
+
+	_, err := Priority(classified, backup).Invoke(req)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	withFallback := Classify(
-		&upstreamNamedStub{label: "classifier", upstream: "cls"},
-		map[string]Model{"x": target},
-		target,
-	)
-	upstream, model = UpstreamLabels(withFallback)
-	if upstream != "b" || model != "llama" {
-		t.Fatalf("classify with fallback: got (%q, %q), want (b, llama)", upstream, model)
+	if metrics.CollectorValue(failures) != before+1 {
+		t.Fatalf("expected failover from_upstream=a when classify selects a[llama] and a is down")
 	}
 }
 

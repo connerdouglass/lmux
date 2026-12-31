@@ -35,13 +35,6 @@ func (cm *classifyModel) Label() string {
 	return "classify"
 }
 
-func (cm *classifyModel) InnerForMetrics() Model {
-	if cm.fallback != nil {
-		return cm.fallback
-	}
-	return cm.classifier
-}
-
 func (cm *classifyModel) Startup(ctx context.Context) error {
 	return cm.startupOnce.Startup(ctx, cm.models())
 }
@@ -55,7 +48,11 @@ func (cm *classifyModel) Invoke(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 
-	return chosen.Invoke(req)
+	res, err := chosen.Invoke(req)
+	if err != nil {
+		return nil, wrapFailedCandidate(chosen, err)
+	}
+	return res, nil
 }
 
 func (cm *classifyModel) Ping(ctx context.Context) (bool, error) {
