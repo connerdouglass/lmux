@@ -59,13 +59,11 @@ Reload parses, compiles, and runs startup probes (including the first `healthy()
 
 ## Limits and health across reloads
 
-Each configuration generation builds fresh `limit()` and `healthy()` wrappers. A successful reload does **not** copy in-flight counts or health status from the previous generation.
+`limit()` concurrency is keyed by the public model name, the structural path of that `limit()` within the public model's expression tree, upstream, and upstream model. Separate `limit()` expressions (even on the same upstream model) keep independent slots. Unchanged expressions keep in-flight counts across reload. Changing only the numeric capacity updates the limit immediately; in-flight requests still count against the new capacity, so lowering the max blocks new acquisitions until enough requests finish.
 
-For `limit()`, counters start at zero on the new generation. In-flight requests on the old generation still hold their original slots until they finish. Until those requests drain, **effective** concurrency toward the same upstream can briefly exceed the configured cap (old slots plus new-generation acquisitions).
+`lmux_limit_inflight` and `lmux_limit_capacity` are computed at scrape time from live limit slots, labeled by `model`, `upstream`, and `upstream_model`. Gauge metrics (`lmux_model_healthy`, `lmux_model_loaded`, `lmux_inflight_requests`, `lmux_config_generation`) drop label sets that no longer exist after a successful reload. Counter metrics (`lmux_limit_rejections_total`, `lmux_upstream_requests_total`, `lmux_failovers_total`, and related counters) keep historical series for removed upstreams until process restart.
 
-For `healthy()`, each new wrapper starts unknown until its initial ping during startup of the candidate graph (before the swap). Probe goroutines from the retired generation stop after the swap.
-
-Gauge metrics (`lmux_model_healthy`, `lmux_model_loaded`, `lmux_inflight_requests`, `lmux_config_generation`) drop label sets that no longer exist after a successful reload. `lmux_limit_inflight` and `lmux_limit_capacity` are computed at scrape time from live `limit()` wrappers (including draining generations for in-flight), labeled by public `model`, `upstream`, and `upstream_model`, so values do not go stale or negative. Counter metrics (`lmux_limit_rejections_total`, `lmux_upstream_requests_total`, `lmux_failovers_total`, and related counters) keep historical series for removed upstreams until process restart.
+`healthy()` seeds new wrappers from the last known status for the same upstream and label when available, then runs probes on the new graph before serving traffic.
 
 ## In-flight requests
 

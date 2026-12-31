@@ -14,6 +14,7 @@ type LimitSource struct {
 	UpstreamModel  string
 	InFlight       *atomic.Int32
 	Max            int32
+	MaxAtomic      *atomic.Int32
 	active         atomic.Bool
 	unregistered   atomic.Bool
 	onZeroCallback func(*LimitSource)
@@ -108,8 +109,8 @@ func (r *LimitMetricsRegistry) tryRemove(src *LimitSource) {
 	r.mu.Unlock()
 }
 
-// NotifyInFlightChange is called when a source's in-flight count changes.
-func (r *LimitMetricsRegistry) NotifyInFlightChange(src *LimitSource) {
+// NotifySource is called when a source's in-flight count changes.
+func (r *LimitMetricsRegistry) NotifySource(src *LimitSource) {
 	r.tryRemove(src)
 }
 
@@ -129,8 +130,12 @@ func (r *LimitMetricsRegistry) snapshot() (inflight map[limitKey]float64, capaci
 		if n := float64(src.InFlightValue()); n > 0 {
 			inflight[key] += n
 		}
-		if src.Active() && src.Max > 0 {
-			capacity[key] += float64(src.Max)
+		max := src.Max
+		if src.MaxAtomic != nil {
+			max = src.MaxAtomic.Load()
+		}
+		if src.Active() && max > 0 {
+			capacity[key] += float64(max)
 		}
 	}
 	return inflight, capacity

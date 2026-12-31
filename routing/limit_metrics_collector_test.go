@@ -37,8 +37,8 @@ func TestLimitMetricsSeparatePublicModelsSameUpstream(t *testing.T) {
 		t.Fatalf("two inflight = %v, want 1", got)
 	}
 
-	lmOne.releaseInflightSlot()
-	lmTwo.releaseInflightSlot()
+	lmOne.releaseInflight(nil)
+	lmTwo.releaseInflight(nil)
 
 	if got := metrics.LimitInflightValue("one", "mock", "mock"); got < 0 {
 		t.Fatalf("one inflight negative: %v", got)

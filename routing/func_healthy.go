@@ -12,16 +12,36 @@ import (
 	"github.com/connerdouglass/lmux/logging"
 )
 
-func Healthy(model Model, interval time.Duration) Model {
-	return &healthyModel{
+// HealthyOption configures optional healthy() behavior.
+type HealthyOption func(*healthyModel)
+
+// WithHealthRegistry seeds and records health across config generations.
+func WithHealthRegistry(registry *HealthRegistry) HealthyOption {
+	return func(hm *healthyModel) {
+		hm.registry = registry
+	}
+}
+
+func Healthy(model Model, interval time.Duration, opts ...HealthyOption) Model {
+	hm := &healthyModel{
 		model:    model,
 		interval: interval,
 	}
+	for _, opt := range opts {
+		opt(hm)
+	}
+	if hm.registry != nil {
+		if seeded, ok := hm.registry.Seed(model); ok {
+			hm.healthy = seeded
+		}
+	}
+	return hm
 }
 
 type healthyModel struct {
 	model    Model
 	interval time.Duration
+	registry *HealthRegistry
 
 	healthyMut sync.RWMutex
 	healthy    bool
@@ -139,6 +159,9 @@ func (hm *healthyModel) setHealthy(healthy bool) {
 	hm.healthyMut.Unlock()
 
 	SetModelHealthyGauge(hm.model, healthy)
+	if hm.registry != nil {
+		hm.registry.Record(hm.model, healthy)
+	}
 
 	if changed {
 		slog.Info("health status changed",

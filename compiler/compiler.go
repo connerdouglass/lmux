@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,6 +18,8 @@ type Options struct {
 	Registry        *Registry
 	UpstreamFactory UpstreamFactory
 	LookupEnv       func(string) (string, bool)
+	LimitRegistry   *routing.LimitRegistry
+	HealthRegistry  *routing.HealthRegistry
 }
 
 type Program struct {
@@ -29,6 +32,16 @@ type Compiler struct {
 	registry        *Registry
 	upstreamFactory UpstreamFactory
 	lookupEnv       func(string) (string, bool)
+	limitRegistry   *routing.LimitRegistry
+	healthRegistry  *routing.HealthRegistry
+}
+
+// LimitRegistry returns the shared limit registry when configured.
+func (c *Compiler) LimitRegistry() *routing.LimitRegistry {
+	if c == nil {
+		return nil
+	}
+	return c.limitRegistry
 }
 
 func New(opts Options) (*Compiler, error) {
@@ -52,6 +65,8 @@ func New(opts Options) (*Compiler, error) {
 		registry:        opts.Registry,
 		upstreamFactory: opts.UpstreamFactory,
 		lookupEnv:       opts.LookupEnv,
+		limitRegistry:   opts.LimitRegistry,
+		healthRegistry:  opts.HealthRegistry,
 	}, nil
 }
 
@@ -67,11 +82,19 @@ type compilation struct {
 	resolutionStack []string
 
 	upstreamModels map[upstreamModelKey]routing.Model
+
+	limitPublicModel string
+	limitPath        []int
 }
 
 func (c *Compiler) Compile(config *dsl.Config) (*Program, error) {
 	if config == nil {
 		return nil, fmt.Errorf("configuration is nil")
+	}
+
+	if c.registry != nil {
+		c.registry.limitRegistry = c.limitRegistry
+		c.registry.healthRegistry = c.healthRegistry
 	}
 
 	state := &compilation{
@@ -268,7 +291,16 @@ func (c *compilation) resolveModel(name string) (routing.Model, error) {
 	symbol.State = StateResolving
 	c.resolutionStack = append(c.resolutionStack, name)
 
+	prevLimitPublic := c.limitPublicModel
+	prevLimitPath := c.limitPath
+	if symbol.Declaration.Public {
+		c.limitPublicModel = name
+		c.limitPath = nil
+	}
+
 	defer func() {
+		c.limitPublicModel = prevLimitPublic
+		c.limitPath = prevLimitPath
 		c.resolutionStack = c.resolutionStack[:len(c.resolutionStack)-1]
 
 		if symbol.State != StateResolved {
@@ -465,7 +497,20 @@ func (c *compilation) compileCall(call *dsl.FunctionCall) (Value, error) {
 }
 
 func (c *compilation) compileModelSubtree(argIndex int, expr *dsl.Expression) (Value, error) {
+	c.limitPath = append(c.limitPath, argIndex)
+	defer func() { c.limitPath = c.limitPath[:len(c.limitPath)-1] }()
 	return c.compileExpression(expr)
+}
+
+func (c *compilation) currentLimitPath() string {
+	if len(c.limitPath) == 0 {
+		return "0"
+	}
+	parts := make([]string, len(c.limitPath))
+	for i, n := range c.limitPath {
+		parts[i] = strconv.Itoa(n)
+	}
+	return strings.Join(parts, ".")
 }
 
 func (c *compilation) compileUpstreamRef(
