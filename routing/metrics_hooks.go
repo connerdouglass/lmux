@@ -38,13 +38,30 @@ func RecordLimitRejection(req *http.Request, candidate Model) {
 	metrics.LimitRejectionsTotal.WithLabelValues(publicModel, upstream, upstreamModel).Inc()
 }
 
+// modelProbeMetricLabels returns bounded upstream and label values for health/loaded gauges.
+func modelProbeMetricLabels(model Model) (upstream, label string) {
+	upstream, _ = UpstreamLabels(model)
+	return upstream, model.Label()
+}
+
+// SetModelHealthyGauge records the result of a healthy() probe for one candidate model.
+func SetModelHealthyGauge(model Model, healthy bool) {
+	var value float64
+	if healthy {
+		value = 1
+	}
+	upstream, label := modelProbeMetricLabels(model)
+	metrics.ModelHealthy.WithLabelValues(upstream, label).Set(value)
+}
+
 // SetModelLoadedGauge records the result of a loaded() probe for one candidate model.
 func SetModelLoadedGauge(model Model, loaded bool) {
 	var value float64
 	if loaded {
 		value = 1
 	}
-	metrics.ModelLoaded.WithLabelValues(model.Label()).Set(value)
+	upstream, label := modelProbeMetricLabels(model)
+	metrics.ModelLoaded.WithLabelValues(upstream, label).Set(value)
 }
 
 func classifyFailoverReason(req *http.Request, err error) string {

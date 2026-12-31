@@ -123,7 +123,7 @@ var (
 			Name: "lmux_model_healthy",
 			Help: "Whether a model is healthy (1 if healthy, 0 if not)",
 		},
-		[]string{"label"},
+		[]string{"upstream", "label"},
 	)
 
 	ModelLoaded = prometheus.NewGaugeVec(
@@ -131,7 +131,7 @@ var (
 			Name: "lmux_model_loaded",
 			Help: "Whether a model is loaded in its upstream runtime (1 if loaded, 0 if not)",
 		},
-		[]string{"label"},
+		[]string{"upstream", "label"},
 	)
 )
 

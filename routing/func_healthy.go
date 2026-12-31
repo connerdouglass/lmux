@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/connerdouglass/lmux/logging"
-	"github.com/connerdouglass/lmux/metrics"
 )
 
 func Healthy(model Model, interval time.Duration) Model {
@@ -115,11 +114,7 @@ func (hm *healthyModel) setHealthy(healthy bool) {
 	hm.healthy = healthy
 	hm.healthyMut.Unlock()
 
-	var metricValue float64
-	if healthy {
-		metricValue = 1
-	}
-	metrics.ModelHealthy.WithLabelValues(hm.model.Label()).Set(metricValue)
+	SetModelHealthyGauge(hm.model, healthy)
 
 	if changed {
 		slog.Info("health status changed",
