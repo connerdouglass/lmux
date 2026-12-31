@@ -15,8 +15,9 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath -ldflags="$(VERSION="${VERSION}" COMMIT="${COMMIT}" ./scripts/build-ldflags.sh)" -o /out/lmux ./cmd
 
 FROM gcr.io/distroless/static-debian13:nonroot
+COPY --from=build /out/lmux /usr/local/bin/lmux
 COPY --from=build /out/lmux /lmux
 WORKDIR /
 EXPOSE 9991
-ENTRYPOINT ["/lmux"]
+ENTRYPOINT ["/usr/local/bin/lmux"]
 CMD ["serve"]
