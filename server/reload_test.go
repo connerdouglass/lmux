@@ -229,7 +229,7 @@ func TestReloadFreshLimitDoesNotBlockOnOldInFlight(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	enter := make(chan struct{})
+	enter := make(chan struct{}, 4)
 	release := make(chan struct{})
 
 	slow := httptestUpstreamToken(t, "slow", func(w http.ResponseWriter, r *http.Request) {
@@ -322,7 +322,7 @@ public model assistant = priority(
 		t.Fatal("expected new-generation request to reach slow upstream")
 	}
 
-	release <- struct{}{}
+	close(release)
 	<-thirdDone
 	if !strings.Contains(string(thirdPayload), "slow") {
 		t.Fatalf("new generation should route to slow with a fresh limit, got %s", thirdPayload)
