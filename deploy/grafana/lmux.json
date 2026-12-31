@@ -2,7 +2,7 @@
   "uid": "lmux",
   "title": "lmux",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "timezone": "browser",
   "editable": true,
   "graphTooltip": 1,
@@ -39,13 +39,13 @@
         },
         "includeAll": true,
         "multi": true,
+        "allValue": ".*",
+        "refresh": 1,
         "current": {
           "selected": true,
           "text": "All",
           "value": "$__all"
-        },
-        "allValue": ".*",
-        "refresh": 1
+        }
       },
       {
         "name": "upstream",
@@ -60,17 +60,58 @@
         },
         "includeAll": true,
         "multi": true,
+        "allValue": ".*",
+        "refresh": 1,
         "current": {
           "selected": true,
           "text": "All",
           "value": "$__all"
-        },
-        "allValue": ".*",
-        "refresh": 1
+        }
       }
     ]
   },
   "panels": [
+    {
+      "id": 15,
+      "title": "Failovers (selected range)",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(lmux_failovers_total{model=~\"$model\"}[$__range]))",
+          "legendFormat": "failovers",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "textMode": "value_and_name",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        }
+      }
+    },
     {
       "id": 1,
       "title": "Failovers by upstream",
@@ -81,13 +122,13 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 0,
+        "w": 9,
+        "x": 6,
         "y": 0
       },
       "targets": [
         {
-          "expr": "sum by (from_upstream) (rate(lmux_failovers_total{model=~\"$model\"}[1m]))",
+          "expr": "sum by (from_upstream) (increase(lmux_failovers_total{model=~\"$model\"}[$__rate_interval]))",
           "legendFormat": "{{from_upstream}}",
           "refId": "A",
           "datasource": {
@@ -104,8 +145,9 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
+          "unit": "short",
           "custom": {
+            "drawStyle": "bars",
             "stacking": {
               "mode": "none"
             }
@@ -123,13 +165,13 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 12,
+        "w": 9,
+        "x": 15,
         "y": 0
       },
       "targets": [
         {
-          "expr": "sum by (reason) (rate(lmux_failovers_total{model=~\"$model\"}[1m]))",
+          "expr": "sum by (reason) (increase(lmux_failovers_total{model=~\"$model\"}[$__rate_interval]))",
           "legendFormat": "{{reason}}",
           "refId": "A",
           "datasource": {
@@ -146,8 +188,9 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
+          "unit": "short",
           "custom": {
+            "drawStyle": "bars",
             "stacking": {
               "mode": "none"
             }
@@ -171,7 +214,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (upstream) (rate(lmux_upstream_requests_total{model=~\"$model\", upstream=~\"$upstream\", outcome=\"success\"}[1m]))",
+          "expr": "sum by (upstream) (rate(lmux_upstream_requests_total{model=~\"$model\", upstream=~\"$upstream\", outcome=\"success\"}[5m]))",
           "legendFormat": "{{upstream}}",
           "refId": "A",
           "datasource": {
@@ -190,6 +233,7 @@
         "defaults": {
           "unit": "ops",
           "custom": {
+            "drawStyle": "line",
             "stacking": {
               "mode": "normal"
             }
@@ -247,8 +291,8 @@
       },
       "targets": [
         {
-          "expr": "sum by (model, status) (rate(lmux_requests_total{model=~\"$model\"}[1m]))",
-          "legendFormat": "{{model}}",
+          "expr": "sum by (model, status) (rate(lmux_requests_total{model=~\"$model\"}[5m]))",
+          "legendFormat": "{{model}} ({{status}})",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -266,6 +310,7 @@
         "defaults": {
           "unit": "ops",
           "custom": {
+            "drawStyle": "line",
             "stacking": {
               "mode": "none"
             }
@@ -289,7 +334,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (model) (rate(lmux_requests_total{model=~\"$model\", status=~\"4xx|5xx|other\"}[1m]))",
+          "expr": "sum by (model) (increase(lmux_requests_total{model=~\"$model\", status=~\"4xx|5xx|other\"}[$__rate_interval]))",
           "legendFormat": "{{model}}",
           "refId": "A",
           "datasource": {
@@ -306,8 +351,9 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
+          "unit": "short",
           "custom": {
+            "drawStyle": "bars",
             "stacking": {
               "mode": "none"
             }
@@ -368,6 +414,7 @@
         "defaults": {
           "unit": "s",
           "custom": {
+            "drawStyle": "line",
             "stacking": {
               "mode": "none"
             }
@@ -391,8 +438,8 @@
       },
       "targets": [
         {
-          "expr": "sum by (upstream, outcome) (rate(lmux_upstream_requests_total{model=~\"$model\", upstream=~\"$upstream\"}[1m]))",
-          "legendFormat": "{{model}}",
+          "expr": "sum by (upstream, outcome) (rate(lmux_upstream_requests_total{model=~\"$model\", upstream=~\"$upstream\"}[5m]))",
+          "legendFormat": "{{upstream}} ({{outcome}})",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -410,6 +457,7 @@
         "defaults": {
           "unit": "ops",
           "custom": {
+            "drawStyle": "line",
             "stacking": {
               "mode": "none"
             }
@@ -433,8 +481,8 @@
       },
       "targets": [
         {
-          "expr": "lmux_model_healthy",
-          "legendFormat": "{{model}}",
+          "expr": "lmux_model_healthy{upstream=~\"$upstream\"}",
+          "legendFormat": "{{upstream}} / {{label}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -450,6 +498,13 @@
       },
       "fieldConfig": {
         "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "stacking": {
+              "mode": "none"
+            }
+          },
           "min": 0,
           "max": 1
         }
@@ -471,8 +526,8 @@
       },
       "targets": [
         {
-          "expr": "lmux_model_loaded",
-          "legendFormat": "{{model}}",
+          "expr": "lmux_model_loaded{upstream=~\"$upstream\"}",
+          "legendFormat": "{{upstream}} / {{label}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -488,6 +543,13 @@
       },
       "fieldConfig": {
         "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "stacking": {
+              "mode": "none"
+            }
+          },
           "min": 0,
           "max": 1
         }
@@ -523,6 +585,17 @@
           "displayMode": "list",
           "placement": "bottom"
         }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        }
       }
     },
     {
@@ -542,7 +615,7 @@
       "targets": [
         {
           "expr": "lmux_limit_inflight{upstream=~\"$upstream\"}",
-          "legendFormat": "inflight {{upstream}}/{{upstream_model}}",
+          "legendFormat": "inflight {{upstream}} / {{upstream_model}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -551,7 +624,7 @@
         },
         {
           "expr": "lmux_limit_capacity{upstream=~\"$upstream\"}",
-          "legendFormat": "capacity {{upstream}}/{{upstream_model}}",
+          "legendFormat": "capacity {{upstream}} / {{upstream_model}}",
           "refId": "B",
           "datasource": {
             "type": "prometheus",
@@ -563,6 +636,17 @@
         "legend": {
           "displayMode": "list",
           "placement": "bottom"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "stacking": {
+              "mode": "none"
+            }
+          }
         }
       }
     },
@@ -582,7 +666,7 @@
       },
       "targets": [
         {
-          "expr": "sum by (upstream) (rate(lmux_limit_rejections_total{model=~\"$model\"}[1m]))",
+          "expr": "sum by (upstream) (increase(lmux_limit_rejections_total{model=~\"$model\", upstream=~\"$upstream\"}[$__rate_interval]))",
           "legendFormat": "{{upstream}}",
           "refId": "A",
           "datasource": {
@@ -599,8 +683,9 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
+          "unit": "short",
           "custom": {
+            "drawStyle": "bars",
             "stacking": {
               "mode": "none"
             }
@@ -625,7 +710,7 @@
       "targets": [
         {
           "expr": "histogram_quantile(0.95, sum by (le, model) (rate(lmux_time_to_first_byte_seconds_bucket{model=~\"$model\"}[5m])))",
-          "legendFormat": "{{model}}",
+          "legendFormat": "p95 {{model}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -643,6 +728,7 @@
         "defaults": {
           "unit": "s",
           "custom": {
+            "drawStyle": "line",
             "stacking": {
               "mode": "none"
             }
