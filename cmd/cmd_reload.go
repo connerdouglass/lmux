@@ -16,7 +16,7 @@ import (
 )
 
 type ReloadCmd struct {
-	Config string `name:"config" help:"Optional configuration file for this reload and future SIGHUP reloads" env:"LMUX_CONFIG"`
+	Config string `name:"config" help:"Optional configuration file for this reload and future SIGHUP reloads"`
 	Socket string `name:"socket" help:"Unix control socket path" env:"LMUX_CONTROL_SOCKET"`
 }
 
