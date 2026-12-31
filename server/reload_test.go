@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/connerdouglass/lmux/compiler"
-	"github.com/connerdouglass/lmux/routing"
 	"github.com/connerdouglass/lmux/upstream"
 )
 
