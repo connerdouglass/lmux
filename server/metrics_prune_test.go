@@ -20,12 +20,12 @@ func TestPruneReloadMetricsDropsRemovedUpstream(t *testing.T) {
 	metrics.ModelHealthy.WithLabelValues("llama", "llama").Set(1)
 	metrics.ModelLoaded.WithLabelValues("llama", "llama").Set(1)
 
-	pruneReloadMetrics(map[string]routing.Model{"bot": wrapped})
+	pruneReloadMetrics(map[string]routing.Model{"bot": wrapped}, nil)
 	if metrics.CollectorValue(metrics.ModelHealthy.WithLabelValues("llama", "llama")) != 1 {
 		t.Fatal("expected active healthy series to remain")
 	}
 
-	pruneReloadMetrics(map[string]routing.Model{"bot": routing.Priority(inner)})
+	pruneReloadMetrics(map[string]routing.Model{"bot": routing.Priority(inner)}, nil)
 	if metrics.CollectorValue(metrics.ModelHealthy.WithLabelValues("llama", "llama")) != 0 {
 		t.Fatal("expected removed upstream healthy series to be pruned")
 	}
@@ -39,7 +39,7 @@ func TestPruneReloadMetricsWithoutHealthyClearsHealthySeries(t *testing.T) {
 	metrics.ModelHealthy.WithLabelValues("llama", "llama").Set(1)
 
 	inner := &routingMetricsStub{name: "llama"}
-	pruneReloadMetrics(map[string]routing.Model{"plain": routing.Priority(inner)})
+	pruneReloadMetrics(map[string]routing.Model{"plain": routing.Priority(inner)}, nil)
 
 	if metrics.CollectorValue(metrics.ModelHealthy.WithLabelValues("llama", "llama")) != 0 {
 		t.Fatal("expected no healthy series without healthy() wrapper")
