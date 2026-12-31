@@ -5,13 +5,6 @@ import (
 	"sync/atomic"
 )
 
-// LimitKey identifies a limit() slot shared across config generations.
-type LimitKey struct {
-	Upstream      string
-	UpstreamModel string
-	Max           int32
-}
-
 // LimitSlot holds in-flight counts for one limit key.
 type LimitSlot struct {
 	Max      int32
@@ -21,36 +14,34 @@ type LimitSlot struct {
 // LimitRegistry carries limit() concurrency state across hot reloads.
 type LimitRegistry struct {
 	mu    sync.Mutex
-	slots map[LimitKey]*LimitSlot
+	slots map[LimitIdentity]*LimitSlot
 }
 
 // NewLimitRegistry returns an empty limit registry.
 func NewLimitRegistry() *LimitRegistry {
 	return &LimitRegistry{
-		slots: make(map[LimitKey]*LimitSlot),
+		slots: make(map[LimitIdentity]*LimitSlot),
 	}
 }
 
-// Slot returns the shared slot for a candidate model and capacity.
-func (r *LimitRegistry) Slot(model Model, max int32) *LimitSlot {
+// Slot returns the shared slot for a limit identity.
+func (r *LimitRegistry) Slot(identity LimitIdentity) *LimitSlot {
 	if r == nil {
-		return &LimitSlot{Max: max}
-	}
-
-	upstream, upstreamModel := UpstreamLabels(model)
-	key := LimitKey{
-		Upstream:      upstream,
-		UpstreamModel: upstreamModel,
-		Max:           max,
+		return &LimitSlot{Max: identity.Max}
 	}
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	slot, ok := r.slots[key]
+	slot, ok := r.slots[identity]
 	if !ok {
-		slot = &LimitSlot{Max: max}
-		r.slots[key] = slot
+		slot = &LimitSlot{Max: identity.Max}
+		r.slots[identity] = slot
+		return slot
+	}
+	if slot.Max != identity.Max {
+		slot = &LimitSlot{Max: identity.Max}
+		r.slots[identity] = slot
 	}
 	return slot
 }

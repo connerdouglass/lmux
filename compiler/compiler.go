@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -73,6 +74,9 @@ type compilation struct {
 	resolutionStack []string
 
 	upstreamModels map[upstreamModelKey]routing.Model
+
+	limitPublicModel string
+	limitPath        []int
 }
 
 func (c *Compiler) Compile(config *dsl.Config) (*Program, error) {
@@ -91,6 +95,10 @@ func (c *Compiler) Compile(config *dsl.Config) (*Program, error) {
 		upstreamModels: make(
 			map[upstreamModelKey]routing.Model,
 		),
+	}
+	if c.registry != nil {
+		c.registry.compilation = state
+		defer func() { c.registry.compilation = nil }()
 	}
 
 	// Pass 1: collect declarations.
@@ -275,7 +283,16 @@ func (c *compilation) resolveModel(name string) (routing.Model, error) {
 	symbol.State = StateResolving
 	c.resolutionStack = append(c.resolutionStack, name)
 
+	prevLimitPublic := c.limitPublicModel
+	prevLimitPath := c.limitPath
+	if symbol.Declaration.Public {
+		c.limitPublicModel = name
+		c.limitPath = nil
+	}
+
 	defer func() {
+		c.limitPublicModel = prevLimitPublic
+		c.limitPath = prevLimitPath
 		c.resolutionStack = c.resolutionStack[:len(c.resolutionStack)-1]
 
 		if symbol.State != StateResolved {
@@ -451,7 +468,13 @@ func (c *compilation) compileCall(call *dsl.FunctionCall) (Value, error) {
 	args := make([]Value, 0, len(call.Args))
 
 	for i, arg := range call.Args {
-		value, err := c.compileExpression(arg)
+		var value Value
+		var err error
+		if function.ModelArgument(i) {
+			value, err = c.compileModelSubtree(i, arg)
+		} else {
+			value, err = c.compileExpression(arg)
+		}
 		if err != nil {
 			return nil, fmt.Errorf(
 				"%s, argument %d: %w",
@@ -463,6 +486,23 @@ func (c *compilation) compileCall(call *dsl.FunctionCall) (Value, error) {
 	}
 
 	return c.compiler.registry.Invoke(call.Name, args)
+}
+
+func (c *compilation) compileModelSubtree(argIndex int, expr *dsl.Expression) (Value, error) {
+	c.limitPath = append(c.limitPath, argIndex)
+	defer func() { c.limitPath = c.limitPath[:len(c.limitPath)-1] }()
+	return c.compileExpression(expr)
+}
+
+func (c *compilation) currentLimitPath() string {
+	if len(c.limitPath) == 0 {
+		return "0"
+	}
+	parts := make([]string, len(c.limitPath))
+	for i, n := range c.limitPath {
+		parts[i] = strconv.Itoa(n)
+	}
+	return strings.Join(parts, ".")
 }
 
 func (c *compilation) compileUpstreamRef(

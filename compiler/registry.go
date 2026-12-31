@@ -57,6 +57,20 @@ func (f Function) Signature() string {
 	)
 }
 
+// ModelArgument reports whether argument i expects a model value.
+func (f Function) ModelArgument(index int) bool {
+	if index < len(f.Params) {
+		return f.Params[index].Type == TypeModel
+	}
+	if f.Variadic == nil {
+		return false
+	}
+	if index < len(f.Params)+f.Variadic.Min {
+		return f.Variadic.Type == TypeModel
+	}
+	return f.Variadic.Type == TypeModel
+}
+
 func (f Function) ValidateArity(count int) error {
 	min := len(f.Params)
 
@@ -190,6 +204,8 @@ type Registry struct {
 
 	limitRegistry  *routing.LimitRegistry
 	healthRegistry *routing.HealthRegistry
+
+	compilation *compilation
 }
 
 func NewRegistry() *Registry {

@@ -18,6 +18,13 @@ func WithLimitRegistry(registry *LimitRegistry) LimitOption {
 	}
 }
 
+// WithLimitIdentity binds this wrapper to a stable limit() expression identity.
+func WithLimitIdentity(id LimitIdentity) LimitOption {
+	return func(lm *limitModel) {
+		lm.identity = id
+	}
+}
+
 // Limit wraps model so at most max requests are in flight at once. When the
 // limit is reached, Invoke returns ErrConcurrencyLimit immediately; parent
 // combinators such as priority treat that as unavailable and move on.
@@ -38,7 +45,19 @@ func Limit(model Model, max int, opts ...LimitOption) Model {
 	}
 	if lm.slot == nil {
 		if lm.registry != nil {
-			lm.slot = lm.registry.Slot(model, lm.max)
+			id := lm.identity
+			if id.Max == 0 {
+				upstream, upstreamModel := UpstreamLabels(model)
+				id = LimitIdentity{
+					Upstream:      upstream,
+					UpstreamModel: upstreamModel,
+					Max:           lm.max,
+				}
+			}
+			if id.Max != lm.max {
+				id.Max = lm.max
+			}
+			lm.slot = lm.registry.Slot(id)
 		} else {
 			lm.slot = &LimitSlot{Max: lm.max}
 		}
@@ -50,6 +69,7 @@ type limitModel struct {
 	model    Model
 	max      int32
 	registry *LimitRegistry
+	identity LimitIdentity
 	slot     *LimitSlot
 
 	startup sync.Once
@@ -139,4 +159,13 @@ func (lm *limitModel) Loaded(ctx context.Context) (bool, error) {
 // InFlight returns the number of active slots (for tests).
 func (lm *limitModel) InFlight() int {
 	return int(lm.slot.inFlight.Load())
+}
+
+// LimitSlotForTests returns the shared slot for a limit() wrapper (tests only).
+func LimitSlotForTests(model Model) *LimitSlot {
+	lm, ok := model.(*limitModel)
+	if !ok || lm.slot == nil {
+		return nil
+	}
+	return lm.slot
 }

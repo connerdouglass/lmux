@@ -216,13 +216,15 @@ func compileLimitFor(registry *Registry) func([]Value) (Value, error) {
 	}
 }
 
-func limitOptions(registry *Registry) []routing.LimitOption {
-	if registry == nil || registry.limitRegistry == nil {
-		return nil
+func limitOptions(registry *Registry, identity routing.LimitIdentity) []routing.LimitOption {
+	var opts []routing.LimitOption
+	if registry != nil && registry.limitRegistry != nil {
+		opts = append(opts, routing.WithLimitRegistry(registry.limitRegistry))
 	}
-	return []routing.LimitOption{
-		routing.WithLimitRegistry(registry.limitRegistry),
+	if identity.PublicModel != "" || identity.Path != "" {
+		opts = append(opts, routing.WithLimitIdentity(identity))
 	}
+	return opts
 }
 
 func compileHealthyFor(registry *Registry) func([]Value) (Value, error) {
@@ -277,9 +279,26 @@ func compileLimit(registry *Registry, args []Value) (Value, error) {
 		)
 	}
 
+	identity := limitIdentity(registry, model, int32(max))
+
 	return ModelValue{
-		Model: routing.Limit(model, int(max), limitOptions(registry)...),
+		Model: routing.Limit(model, int(max), limitOptions(registry, identity)...),
 	}, nil
+}
+
+func limitIdentity(registry *Registry, model routing.Model, max int32) routing.LimitIdentity {
+	upstream, upstreamModel := routing.UpstreamLabels(model)
+	identity := routing.LimitIdentity{
+		Upstream:      upstream,
+		UpstreamModel: upstreamModel,
+		Max:           max,
+	}
+	if registry == nil || registry.compilation == nil {
+		return identity
+	}
+	identity.PublicModel = registry.compilation.limitPublicModel
+	identity.Path = registry.compilation.currentLimitPath()
+	return identity
 }
 
 func compileLabel(args []Value) (Value, error) {
