@@ -1,3 +1,8 @@
+---
+title: Configuration examples
+description: Index of example config snippets and files in docs/examples/.
+---
+
 # Configuration examples
 
 Short snippets moved into the **[Inference routing cookbook](cookbook.md)**, which adds failure modes, tradeoffs, streaming behaviour, and copy-paste configs under [examples/](examples/).

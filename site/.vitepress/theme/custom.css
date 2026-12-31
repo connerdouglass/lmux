@@ -1,0 +1,254 @@
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap");
+
+:root {
+  --vp-c-brand-1: #0d9488;
+  --vp-c-brand-2: #0f766e;
+  --vp-c-brand-3: #115e59;
+  --vp-c-brand-soft: rgba(13, 148, 136, 0.14);
+  --vp-font-family-base: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --vp-font-family-mono: "IBM Plex Mono", ui-monospace, "Cascadia Code", monospace;
+}
+
+.dark {
+  --vp-c-brand-1: #2dd4bf;
+  --vp-c-brand-2: #14b8a6;
+  --vp-c-brand-3: #0d9488;
+  --vp-c-brand-soft: rgba(45, 212, 191, 0.12);
+}
+
+.VPHero .tagline {
+  font-size: 1.125rem;
+  line-height: 1.65;
+  max-width: 42rem;
+}
+
+.github-only {
+  display: none;
+}
+
+.VPHome .VPFeatures {
+  padding-bottom: 48px;
+  margin-bottom: 0;
+}
+
+.VPHome .VPFeatures + .vp-doc {
+  padding-top: 0;
+  margin-top: 0;
+}
+
+/* Shiki dual-theme colors (same rules as vp-code.css; hero snippet is outside .vp-doc). */
+html:not(.dark) .hero-config-wrap.vp-code span {
+  color: var(--shiki-light, inherit);
+}
+
+.dark .hero-config-wrap.vp-code span {
+  color: var(--shiki-dark, inherit);
+}
+
+html:not(.dark) .hero-config-wrap.vp-code pre.shiki {
+  background-color: var(--shiki-light-bg);
+  color: var(--shiki-light);
+}
+
+.dark .hero-config-wrap.vp-code pre.shiki {
+  background-color: var(--shiki-dark-bg);
+  color: var(--shiki-dark);
+}
+
+.hero-config-wrap {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  text-align: left;
+}
+
+.hero-config-wrap pre.shiki,
+.hero-config-wrap code {
+  text-align: left;
+}
+
+.hero-config-wrap pre.shiki {
+  margin: 0;
+  padding: 1rem 1.1rem;
+  border-radius: 12px;
+  border: 1px solid var(--vp-c-divider);
+  box-shadow: var(--vp-shadow-2);
+  overflow-x: auto;
+  font-size: 0.72rem;
+  line-height: 1.55;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+@media (min-width: 640px) {
+  .hero-config-wrap pre.shiki {
+    font-size: 0.78rem;
+    padding: 1.15rem 1.25rem;
+  }
+}
+
+@media (min-width: 1200px) {
+  .VPHome .VPHero.has-image .hero-config-wrap {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .hero-config-wrap pre.shiki {
+    padding-inline: 1.3rem;
+  }
+}
+
+/* Side-by-side hero only when both columns fit; otherwise stack like mobile. */
+@media (min-width: 1200px) {
+  .VPHome .VPHero.has-image .container {
+    flex-direction: row !important;
+    align-items: flex-start;
+    gap: 3rem;
+    max-width: min(1152px, calc(100vw - 128px));
+  }
+
+  .VPHome .VPHero.has-image .main {
+    flex: 1 1 0 !important;
+    min-width: 0;
+    width: auto !important;
+    max-width: none !important;
+    order: 1 !important;
+  }
+
+  .VPHome .VPHero.has-image .image {
+    flex: 0 1 26rem !important;
+    flex-grow: 0 !important;
+    min-width: 0;
+    max-width: min(26rem, 42%);
+    width: auto !important;
+    margin: 0 !important;
+    order: 2 !important;
+    min-height: 0 !important;
+  }
+
+  .VPHome .VPHero.has-image .image-container {
+    position: relative;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    transform: none;
+  }
+
+  .VPHome .VPHero.has-image .tagline,
+  .VPHome .VPHero.has-image .name,
+  .VPHome .VPHero.has-image .text {
+    max-width: none;
+  }
+}
+
+/* Narrow / tablet: stack card under CTAs until both columns fit (overrides VP 960px row layout). */
+@media (max-width: 1199px) {
+  .VPHome .VPHero.has-image {
+    padding-bottom: 32px;
+  }
+
+  .VPHome .VPHero.has-image .container {
+    flex-direction: column !important;
+    text-align: center;
+  }
+
+  .VPHome .VPHero.has-image .main {
+    order: 1 !important;
+    width: 100% !important;
+    max-width: none !important;
+    flex-grow: 0;
+  }
+
+  .VPHome .VPHero.has-image .image {
+    order: 2 !important;
+    flex-grow: 0 !important;
+    min-height: 0 !important;
+    margin: 28px 0 0 !important;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .VPHome .VPHero.has-image .image-container {
+    position: relative;
+    width: 100% !important;
+    max-width: 100%;
+    height: auto !important;
+    min-height: 0 !important;
+    transform: none !important;
+    display: block;
+  }
+
+  .VPHome .VPHero.has-image .image-bg {
+    display: none;
+  }
+
+  .VPHome .VPHero.has-image .actions {
+    justify-content: center;
+  }
+
+  .VPHome .VPHero.has-image .heading {
+    align-items: center;
+  }
+
+  .VPHome .VPHero.has-image .name,
+  .VPHome .VPHero.has-image .text,
+  .VPHome .VPHero.has-image .tagline {
+    margin-left: auto !important;
+    margin-right: auto !important;
+  }
+
+  .VPHome .VPHero.has-image .image-container {
+    display: flex;
+    justify-content: center;
+  }
+
+  .VPHome .VPHero.has-image .hero-config-wrap {
+    width: fit-content;
+    max-width: min(100%, 38rem);
+    margin-inline: auto;
+    text-align: left;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1199px) {
+  .VPHome .VPHero.has-image .image {
+    margin-top: 36px;
+  }
+}
+
+@media (max-width: 767px) {
+  .VPHero .name {
+    font-size: 2.25rem;
+  }
+
+  .VPHero .text {
+    font-size: 1.25rem;
+  }
+
+  .hero-config-wrap pre.shiki {
+    font-size: 0.62rem;
+    padding: 0.85rem;
+  }
+}
+
+.VPHome {
+  overflow-x: clip;
+}
+
+body.vp-home {
+  overflow-x: clip;
+}
+
+@media (max-width: 767px) {
+  .VPHome .VPHero.has-image .image {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+}
+
+.VPFeature .icon svg {
+  width: 24px;
+  height: 24px;
+  color: var(--vp-c-brand-1);
+}

@@ -1,3 +1,8 @@
+---
+title: Inference routing cookbook
+description: Copy-paste routing recipes for hybrid homelabs—local and cloud fallback, multi-GPU, loaded, classify, and more.
+---
+
 # Inference routing cookbook
 
 Copy-paste configs for hybrid homelabs: gaming PCs, a laptop, optional cloud API. Each recipe states the problem, gives a full config, and what to expect when things work or break. Syntax reference: [configuration.md](configuration.md), [functions.md](functions.md). Matching files live in [examples/](examples/).
