@@ -51,29 +51,12 @@ func TestUpstreamTimeToFirstTokenMeasuresStreamDelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = res.Body.Close() }()
+	_, beforeCount := upstreamTTFTSumCount("gaming_a", "llama")
 	_, _ = io.Copy(io.Discard, res.Body)
 
-	families, err := metrics.Registry.Gather()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var sum float64
-	var count uint64
-	for _, family := range families {
-		if family.GetName() != "lmux_upstream_time_to_first_token_seconds" {
-			continue
-		}
-		for _, sample := range family.GetMetric() {
-			h := sample.GetHistogram()
-			if h == nil {
-				continue
-			}
-			sum += h.GetSampleSum()
-			count += h.GetSampleCount()
-		}
-	}
-	if count != 1 {
-		t.Fatalf("upstream TTFT count = %d, want 1", count)
+	sum, count := upstreamTTFTSumCount("gaming_a", "llama")
+	if count-beforeCount != 1 {
+		t.Fatalf("upstream TTFT count = %d, want 1 new sample", count-beforeCount)
 	}
 	if sum < delay.Seconds()*0.5 {
 		t.Fatalf("upstream TTFT sum %v too small; want ~%v", sum, delay.Seconds())
@@ -114,6 +97,8 @@ func TestUpstreamTimeToFirstTokenIncludesHeaderWait(t *testing.T) {
 		return io.NopCloser(strings.NewReader(`{"model":"demo","messages":[{"role":"user","content":"hi"}],"stream":true}`)), nil
 	}
 
+	_, beforeCount := upstreamTTFTSumCount("gaming_hdr", "llama")
+
 	res, err := model.Invoke(req)
 	if err != nil {
 		t.Fatal(err)
@@ -122,8 +107,8 @@ func TestUpstreamTimeToFirstTokenIncludesHeaderWait(t *testing.T) {
 	_, _ = io.Copy(io.Discard, res.Body)
 
 	sum, count := upstreamTTFTSumCount("gaming_hdr", "llama")
-	if count != 1 {
-		t.Fatalf("upstream TTFT count = %d, want 1", count)
+	if count-beforeCount != 1 {
+		t.Fatalf("upstream TTFT count = %d, want 1 new sample", count-beforeCount)
 	}
 	want := (headerDelay + contentDelay).Seconds()
 	if sum < want*0.75 {

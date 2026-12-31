@@ -26,6 +26,10 @@ func (om *overrideModel) Label() string {
 	return om.model.Label()
 }
 
+func (om *overrideModel) routingChildModels() []Model {
+	return []Model{om.model}
+}
+
 func (om *overrideModel) InnerForMetrics() Model {
 	return om.model
 }

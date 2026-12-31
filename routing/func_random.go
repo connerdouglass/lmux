@@ -24,6 +24,10 @@ func (rm *randomModel) Label() string {
 	return "random"
 }
 
+func (rm *randomModel) routingChildModels() []Model {
+	return rm.models
+}
+
 func (rm *randomModel) Startup(ctx context.Context) error {
 	return rm.startupOnce.Startup(ctx, rm.models)
 }

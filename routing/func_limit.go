@@ -31,7 +31,13 @@ type limitModel struct {
 	max      int32
 	inFlight atomic.Int32
 
+	metricSource *metrics.LimitSource
+
 	startup sync.Once
+}
+
+func (lm *limitModel) routingChildModels() []Model {
+	return []Model{lm.model}
 }
 
 func (lm *limitModel) Label() string {
@@ -42,14 +48,37 @@ func (lm *limitModel) InnerForMetrics() Model {
 	return lm.model
 }
 
+func (lm *limitModel) registerMetricSource(publicModel string, active bool) {
+	if lm.metricSource != nil {
+		lm.metricSource.SetActive(active)
+		return
+	}
+	upstream, upstreamModel := UpstreamLabels(lm.model)
+	src := &metrics.LimitSource{
+		PublicModel:   publicModel,
+		Upstream:      upstream,
+		UpstreamModel: upstreamModel,
+		InFlight:      &lm.inFlight,
+		Max:           lm.max,
+	}
+	src.SetActive(active)
+	lm.metricSource = src
+	metrics.LimitSources.Register(src)
+}
+
 func (lm *limitModel) Startup(ctx context.Context) error {
 	var err error
 	lm.startup.Do(func() {
-		upstream, upstreamModel := UpstreamLabels(lm.model)
-		metrics.LimitCapacity.WithLabelValues(upstream, upstreamModel).Set(float64(lm.max))
 		err = lm.model.Startup(ctx)
 	})
 	return err
+}
+
+func (lm *limitModel) releaseInflightSlot() {
+	lm.inFlight.Add(-1)
+	if lm.metricSource != nil {
+		metrics.LimitSources.NotifyInFlightChange(lm.metricSource)
+	}
 }
 
 func (lm *limitModel) Invoke(req *http.Request) (*http.Response, error) {
@@ -60,9 +89,7 @@ func (lm *limitModel) Invoke(req *http.Request) (*http.Response, error) {
 	}
 
 	release := releaseOnce(func() {
-		lm.inFlight.Add(-1)
-		upstream, upstreamModel := UpstreamLabels(lm.model)
-		metrics.LimitInflight.WithLabelValues(upstream, upstreamModel).Dec()
+		lm.releaseInflightSlot()
 	})
 
 	handOff := false
@@ -93,8 +120,9 @@ func (lm *limitModel) tryAcquire() bool {
 			return false
 		}
 		if lm.inFlight.CompareAndSwap(current, current+1) {
-			upstream, upstreamModel := UpstreamLabels(lm.model)
-			metrics.LimitInflight.WithLabelValues(upstream, upstreamModel).Inc()
+			if lm.metricSource != nil {
+				metrics.LimitSources.NotifyInFlightChange(lm.metricSource)
+			}
 			return true
 		}
 	}

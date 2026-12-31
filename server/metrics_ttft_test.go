@@ -51,31 +51,41 @@ func TestClientTimeToFirstTokenReflectsContentDelay(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
 	req = req.WithContext(metrics.WithPublicModel(req.Context(), "demo"))
 
+	beforeSum, beforeCount := clientTTFTSumCount("demo", "gaming_a")
 	serveModel(rec, req, stub)
 
+	sum, count := clientTTFTSumCount("demo", "gaming_a")
+	if count-beforeCount != 1 {
+		t.Fatalf("TTFT sample count = %d, want 1 new sample", count-beforeCount)
+	}
+	sum -= beforeSum
+	if sum < delay.Seconds()*0.5 {
+		t.Fatalf("TTFT sample sum %v too small; want at least ~%v", sum, delay.Seconds())
+	}
+}
+
+func clientTTFTSumCount(model, upstream string) (sum float64, count uint64) {
 	families, err := metrics.Registry.Gather()
 	if err != nil {
-		t.Fatal(err)
+		return 0, 0
 	}
-	var sum float64
-	var count uint64
 	for _, family := range families {
 		if family.GetName() != "lmux_time_to_first_token_seconds" {
 			continue
 		}
 		for _, sample := range family.GetMetric() {
-			h := sample.GetHistogram()
-			if h == nil {
+			labels := map[string]string{}
+			for _, label := range sample.GetLabel() {
+				labels[label.GetName()] = label.GetValue()
+			}
+			if labels["model"] != model || labels["upstream"] != upstream {
 				continue
 			}
-			sum += h.GetSampleSum()
-			count += h.GetSampleCount()
+			if h := sample.GetHistogram(); h != nil {
+				sum += h.GetSampleSum()
+				count += h.GetSampleCount()
+			}
 		}
 	}
-	if count != 1 {
-		t.Fatalf("TTFT sample count = %d, want 1", count)
-	}
-	if sum < delay.Seconds()*0.5 {
-		t.Fatalf("TTFT sample sum %v too small; want at least ~%v", sum, delay.Seconds())
-	}
+	return sum, count
 }

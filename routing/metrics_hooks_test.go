@@ -43,11 +43,10 @@ func (m *metricsStub) UpstreamMetricLabels() (string, string) {
 func TestSetModelHealthyGaugeUsesUpstreamLabel(t *testing.T) {
 	model := &metricsStub{label: "llama"}
 	gauge := metrics.ModelHealthy.WithLabelValues("upstream-a", "llama")
-	before := metrics.CollectorValue(gauge)
 
 	SetModelHealthyGauge(model, true)
 
-	if metrics.CollectorValue(gauge) != before+1 {
+	if metrics.CollectorValue(gauge) != 1 {
 		t.Fatalf("expected healthy gauge for upstream-a/llama")
 	}
 }

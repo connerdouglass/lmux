@@ -9,11 +9,11 @@ import (
 )
 
 type ValidateCmd struct {
+	Config string `name:"config" help:"The configuration file to use" default:"lmux.conf" env:"LMUX_CONFIG"`
 }
 
 func (c *ValidateCmd) Run() error {
-	// Parse the configuration file
-	config, err := dsl.ParseConfigFile(cli.Config)
+	config, err := dsl.ParseConfigFile(c.Config)
 	if err != nil {
 		return fmt.Errorf("parse config file: %w", err)
 	}

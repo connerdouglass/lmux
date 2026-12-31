@@ -25,6 +25,12 @@ type healthyModel struct {
 
 	healthyMut sync.RWMutex
 	healthy    bool
+
+	probeCancel context.CancelFunc
+}
+
+func (hm *healthyModel) routingChildModels() []Model {
+	return []Model{hm.model}
 }
 
 func (hm *healthyModel) Label() string {
@@ -35,24 +41,36 @@ func (hm *healthyModel) InnerForMetrics() Model {
 	return hm.model
 }
 
-func (hm *healthyModel) Startup(ctx context.Context) error {
-	// Startup the model
-	if err := hm.model.Startup(ctx); err != nil {
+func (hm *healthyModel) Startup(rootCtx context.Context) error {
+	if err := hm.model.Startup(rootCtx); err != nil {
 		return fmt.Errorf("startup model %q: %w", hm.model.Label(), err)
 	}
 
-	var interval time.Duration
+	pingCtx, cancel := context.WithTimeout(rootCtx, DefaultHealthCheckTimeout)
+	newHealthy, err := hm.model.Ping(pingCtx)
+	cancel()
+	if err != nil {
+		slog.Warn("initial health check failed",
+			"interval", hm.interval,
+			"error", err,
+		)
+	}
+	hm.setHealthy(newHealthy)
+
+	probeCtx, cancelProbes := context.WithCancel(rootCtx)
+	hm.probeCancel = cancelProbes
 
 	go func() {
+		interval := hm.interval
 		for {
 			select {
-			case <-ctx.Done():
+			case <-probeCtx.Done():
 				return
 			case <-time.After(interval):
 				interval = hm.interval
 			}
 
-			pingCtx, cancel := healthCheckContext(ctx)
+			pingCtx, cancel := healthCheckContext(probeCtx)
 			newHealthy, err := hm.model.Ping(pingCtx)
 			cancel()
 			if err != nil {
@@ -67,6 +85,12 @@ func (hm *healthyModel) Startup(ctx context.Context) error {
 	}()
 
 	return nil
+}
+
+func (hm *healthyModel) shutdownNode(context.Context) {
+	if hm.probeCancel != nil {
+		hm.probeCancel()
+	}
 }
 
 func (hm *healthyModel) Invoke(req *http.Request) (*http.Response, error) {

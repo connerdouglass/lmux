@@ -1,0 +1,24 @@
+package server
+
+import (
+	"github.com/connerdouglass/lmux/metrics"
+	"github.com/connerdouglass/lmux/routing"
+)
+
+func prunePublicModelGauges(active map[string]struct{}) {
+	metrics.PruneGaugeVec(metrics.InflightRequests, []string{"model"}, active)
+}
+
+func pruneModelGauges(active routing.ActiveMetricLabels) {
+	metrics.PruneGaugeVec(metrics.ModelHealthy, []string{"upstream", "label"}, active.ModelHealthy)
+	metrics.PruneGaugeVec(metrics.ModelLoaded, []string{"upstream", "label"}, active.ModelLoaded)
+}
+
+func setConfigGenerationGauge(number uint64, configHash string) {
+	hash := routing.HashGeneration(number, configHash)
+	active := map[string]struct{}{
+		metrics.LabelSetKey(map[string]string{"config_hash": hash}): {},
+	}
+	metrics.PruneGaugeVec(metrics.ConfigGeneration, []string{"config_hash"}, active)
+	metrics.ConfigGeneration.WithLabelValues(hash).Set(float64(number))
+}

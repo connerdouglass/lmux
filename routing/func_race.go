@@ -27,6 +27,10 @@ func (rm *raceModel) Label() string {
 	return "race"
 }
 
+func (rm *raceModel) routingChildModels() []Model {
+	return rm.models
+}
+
 func (rm *raceModel) Startup(ctx context.Context) error {
 	return rm.startupOnce.Startup(ctx, rm.models)
 }

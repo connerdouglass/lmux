@@ -8,12 +8,15 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/connerdouglass/lmux/compiler"
 	"github.com/connerdouglass/lmux/internal/ssemetrics"
 	"github.com/connerdouglass/lmux/logging"
 	"github.com/connerdouglass/lmux/metrics"
@@ -22,6 +25,21 @@ import (
 
 type Server interface {
 	Run(ctx context.Context) error
+	Reload(ctx context.Context, configPath string) (*ReloadResult, error)
+	ConfigPath() string
+	SetConfigPath(path string)
+}
+
+// Options configures a reload-capable lmux server.
+type Options struct {
+	PublicModels   map[string]routing.Model
+	Addr           string
+	MetricsAddr    string
+	ControlSocket  string
+	ConfigPath     string
+	Compiler       *compiler.Compiler
+	ConfigHash     string
+	OpenAIListener net.Listener
 }
 
 func New(
@@ -30,36 +48,83 @@ func New(
 	addr string,
 	metricsAddr string,
 ) (Server, error) {
+	return NewWithOptions(ctx, Options{
+		PublicModels: publicModels,
+		Addr:         addr,
+		MetricsAddr:  metricsAddr,
+	})
+}
+
+func NewWithOptions(ctx context.Context, opts Options) (Server, error) {
 	srv := &server{
-		publicModels: publicModels,
-		addr:         addr,
-		metricsAddr:  metricsAddr,
+		addr:           opts.Addr,
+		metricsAddr:    opts.MetricsAddr,
+		controlSocket:  opts.ControlSocket,
+		compiler:       opts.Compiler,
+		openAIListener: opts.OpenAIListener,
 	}
-	if err := srv.initialize(ctx); err != nil {
+	if opts.ConfigPath != "" {
+		srv.configPath.Store(opts.ConfigPath)
+	}
+
+	metrics.RegisterMetrics()
+
+	number := generationCounter.Add(1)
+	gen, err := newGraphGeneration(ctx, number, opts.ConfigHash, opts.PublicModels)
+	if err != nil {
 		return nil, fmt.Errorf("initialize server: %w", err)
 	}
+	srv.current.Store(gen)
+	routing.RegisterLimitSources(opts.PublicModels)
+	setConfigGenerationGauge(number, opts.ConfigHash)
+
 	return srv, nil
 }
 
 type server struct {
-	publicModels map[string]routing.Model
-	addr         string
-	metricsAddr  string
+	addr           string
+	metricsAddr    string
+	controlSocket  string
+	openAIListener net.Listener
+	compiler       *compiler.Compiler
+	configPath     atomic.Value
+
+	current  atomic.Pointer[graphGeneration]
+	reloadMu sync.Mutex
 }
 
-func (s *server) initialize(ctx context.Context) error {
-	metrics.RegisterMetrics()
+func (s *server) currentGeneration() *graphGeneration {
+	return s.current.Load()
+}
 
-	for label, model := range s.publicModels {
-		if err := model.Startup(ctx); err != nil {
-			return fmt.Errorf("startup model '%s': %w", label, err)
-		}
+func (s *server) withGeneration(fn func(*graphGeneration)) {
+	gen := s.currentGeneration()
+	if gen == nil {
+		return
 	}
-
-	return nil
+	gen.acquire()
+	defer gen.release()
+	fn(gen)
 }
 
 func (s *server) Run(ctx context.Context) error {
+	var controlPath string
+	var controlListener net.Listener
+	var controlIdentity socketIdentity
+	if s.controlSocket != "" || s.compiler != nil {
+		socket := s.controlSocket
+		if socket == "" {
+			socket = defaultControlSocket()
+		}
+		path, listener, identity, err := listenControlSocket(socket)
+		if err != nil {
+			return err
+		}
+		controlPath = path
+		controlListener = listener
+		controlIdentity = identity
+	}
+
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		if err := s.runOpenAIServer(ctx, s.addr); err != nil {
@@ -71,6 +136,13 @@ func (s *server) Run(ctx context.Context) error {
 			slog.Error("run prometheus server", "error", err)
 		}
 	})
+	if controlListener != nil {
+		wg.Go(func() {
+			if err := s.runControlServer(ctx, controlPath, controlListener, controlIdentity); err != nil {
+				slog.Error("run control server", "error", err)
+			}
+		})
+	}
 	wg.Wait()
 	return nil
 }
@@ -97,9 +169,18 @@ func (s *server) runOpenAIServer(ctx context.Context, addr string) error {
 		}
 	}()
 
-	slog.Info("server listening", "addr", addr)
+	listener := s.openAIListener
+	if listener == nil {
+		var err error
+		listener, err = net.Listen("tcp", addr)
+		if err != nil {
+			return fmt.Errorf("listen error: %w", err)
+		}
+	}
 
-	err := srv.ListenAndServe()
+	slog.Info("server listening", "addr", listener.Addr().String())
+
+	err := srv.Serve(listener)
 	if !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("listen error: %w", err)
 	}
@@ -107,44 +188,47 @@ func (s *server) runOpenAIServer(ctx context.Context, addr string) error {
 }
 
 func (s *server) httpGetModels(w http.ResponseWriter, req *http.Request) {
-	response := ModelsResponse{
-		Object: "list",
-		Data:   []ModelsResponse_Model{},
-	}
-	for label := range s.publicModels {
-		response.Data = append(response.Data, ModelsResponse_Model{
-			ID:     label,
-			Object: "model",
-		})
-	}
-	w.Header().Add("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(response)
+	s.withGeneration(func(gen *graphGeneration) {
+		response := ModelsResponse{
+			Object: "list",
+			Data:   []ModelsResponse_Model{},
+		}
+		for label := range gen.publicModels {
+			response.Data = append(response.Data, ModelsResponse_Model{
+				ID:     label,
+				Object: "model",
+			})
+		}
+		w.Header().Add("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_ = json.NewEncoder(w).Encode(response)
+	})
 }
 
 func (s *server) httpGetModel(w http.ResponseWriter, req *http.Request) {
 	label := req.PathValue("model")
 	req = req.WithContext(logging.With(req.Context(), "model", label))
 
-	if _, ok := s.publicModels[label]; !ok {
-		logging.FromContext(req.Context()).Warn("model not found")
-		writeAPIError(w, http.StatusNotFound, APIError{
-			Message: fmt.Sprintf("model not found: '%s'", label),
-		})
-		return
-	}
+	s.withGeneration(func(gen *graphGeneration) {
+		if _, ok := gen.publicModels[label]; !ok {
+			logging.FromContext(req.Context()).Warn("model not found")
+			writeAPIError(w, http.StatusNotFound, APIError{
+				Message: fmt.Sprintf("model not found: '%s'", label),
+			})
+			return
+		}
 
-	response := ModelsResponse_Model{
-		ID:     label,
-		Object: "model",
-	}
-	w.Header().Add("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	_ = json.NewEncoder(w).Encode(response)
+		response := ModelsResponse_Model{
+			ID:     label,
+			Object: "model",
+		}
+		w.Header().Add("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_ = json.NewEncoder(w).Encode(response)
+	})
 }
 
 func (s *server) httpPostChatCompletions(w http.ResponseWriter, req *http.Request) {
-	// Read the whole request body
 	body, err := readBodyAndModel(req.Body)
 	if err != nil {
 		logging.FromContext(req.Context()).Warn("invalid chat completion request",
@@ -161,8 +245,18 @@ func (s *server) httpPostChatCompletions(w http.ResponseWriter, req *http.Reques
 
 	req = req.WithContext(logging.With(req.Context(), "model", body.model))
 
-	// See if the model exists
-	model, ok := s.publicModels[body.model]
+	gen := s.currentGeneration()
+	if gen == nil {
+		writeAPIError(w, http.StatusServiceUnavailable, APIError{
+			Message: "Server is not ready.",
+		})
+		return
+	}
+
+	gen.acquire()
+	defer gen.release()
+
+	model, ok := gen.publicModels[body.model]
 	if !ok {
 		logging.FromContext(req.Context()).Warn("model not found")
 		recordRejectedChatRequest(metrics.UnknownPublicModel, http.StatusNotFound)
@@ -182,17 +276,14 @@ func (s *server) httpPostChatCompletions(w http.ResponseWriter, req *http.Reques
 }
 
 func (s *server) runPrometheusServer(ctx context.Context, addr string) error {
-	// Create the HTTP mux
 	mux := http.NewServeMux()
 	mux.Handle("/metrics", metrics.Handler())
 
-	// Create the HTTP server
 	server := http.Server{
 		Addr:    addr,
 		Handler: mux,
 	}
 
-	// Close the server when the context is cancelled
 	go func() {
 		<-ctx.Done()
 		if err := server.Close(); err != nil {
@@ -200,7 +291,6 @@ func (s *server) runPrometheusServer(ctx context.Context, addr string) error {
 		}
 	}()
 
-	// Run the server
 	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("listen and serve prometheus server: %w", err)
 	}
@@ -390,7 +480,6 @@ func serveModel(
 		return
 	}
 
-	// Production code should filter hop-by-hop headers.
 	for key, values := range resp.Header {
 		if http.CanonicalHeaderKey(key) == metrics.ServingUpstreamHeader {
 			if writer.servingUpstream == "" && len(values) > 0 {
@@ -421,8 +510,6 @@ func serveModel(
 	}
 }
 
-// responseLifecycle tracks whether response headers were committed so panics
-// after streaming has started do not send a second HTTP response.
 type responseLifecycle struct {
 	http.ResponseWriter
 	headersSent      bool
