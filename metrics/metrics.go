@@ -24,7 +24,8 @@ var ExportedMetricNames = []string{
 	"lmux_build_info",
 	"lmux_requests_total",
 	"lmux_request_duration_seconds",
-	"lmux_time_to_first_byte_seconds",
+	"lmux_time_to_first_token_seconds",
+	"lmux_upstream_time_to_first_token_seconds",
 	"lmux_inflight_requests",
 	"lmux_upstream_requests_total",
 	"lmux_failovers_total",
@@ -61,13 +62,26 @@ var (
 		[]string{"model"},
 	)
 
-	TimeToFirstByte = prometheus.NewHistogramVec(
+	TimeToFirstToken = prometheus.NewHistogramVec(
 		prometheus.HistogramOpts{
-			Name:    "lmux_time_to_first_byte_seconds",
-			Help:    "Time from upstream response headers to the first response byte sent to the client.",
-			Buckets: prometheus.ExponentialBuckets(0.01, 2, 12),
+			Name: "lmux_time_to_first_token_seconds",
+			Help: "Time from receiving the client request until the first non-empty streamed model token is sent to the client (streaming only).",
+			Buckets: []float64{
+				0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 40, 60,
+			},
 		},
-		[]string{"model"},
+		[]string{"model", "upstream"},
+	)
+
+	UpstreamTimeToFirstToken = prometheus.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Name: "lmux_upstream_time_to_first_token_seconds",
+			Help: "Time from sending the request to an upstream until its first non-empty streamed model token arrives (streaming only).",
+			Buckets: []float64{
+				0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 40, 60,
+			},
+		},
+		[]string{"upstream", "upstream_model"},
 	)
 
 	InflightRequests = prometheus.NewGaugeVec(
@@ -142,7 +156,8 @@ func RegisterMetrics() {
 			BuildInfo,
 			RequestsTotal,
 			RequestDuration,
-			TimeToFirstByte,
+			TimeToFirstToken,
+			UpstreamTimeToFirstToken,
 			InflightRequests,
 			UpstreamRequestsTotal,
 			FailoversTotal,
