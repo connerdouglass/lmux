@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -30,6 +31,11 @@ func defaultControlSocket() string {
 	return "/tmp/lmux.sock"
 }
 
+type socketIdentity struct {
+	dev uint64
+	ino uint64
+}
+
 func prepareControlSocket(path string) (string, error) {
 	if path == "" {
 		path = defaultControlSocket()
@@ -39,11 +45,57 @@ func prepareControlSocket(path string) (string, error) {
 		return "", fmt.Errorf("create control socket directory: %w", err)
 	}
 
-	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return "", fmt.Errorf("remove stale control socket: %w", err)
+	if err := guardExistingControlSocket(path); err != nil {
+		return "", err
 	}
 
 	return path, nil
+}
+
+func guardExistingControlSocket(path string) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("stat control socket: %w", err)
+	}
+	if info.Mode()&os.ModeSocket == 0 {
+		return fmt.Errorf("control socket path %q exists and is not a unix socket", path)
+	}
+
+	conn, err := net.Dial("unix", path)
+	if err == nil {
+		_ = conn.Close()
+		return fmt.Errorf(
+			"control socket already in use by another lmux process; pass --control-socket",
+		)
+	}
+
+	var opErr *net.OpError
+	if errors.As(err, &opErr) && errors.Is(opErr.Err, syscall.ECONNREFUSED) {
+		if remErr := os.Remove(path); remErr != nil && !errors.Is(remErr, os.ErrNotExist) {
+			return fmt.Errorf("remove stale control socket: %w", remErr)
+		}
+		return nil
+	}
+
+	return fmt.Errorf("check control socket %q: %w", path, err)
+}
+
+func socketIdentityForPath(path string) (socketIdentity, error) {
+	var id socketIdentity
+	info, err := os.Stat(path)
+	if err != nil {
+		return id, err
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return id, fmt.Errorf("unsupported stat for %q", path)
+	}
+	id.dev = uint64(stat.Dev)
+	id.ino = stat.Ino
+	return id, nil
 }
 
 func (s *server) runControlServer(ctx context.Context, socketPath string) error {
@@ -61,6 +113,12 @@ func (s *server) runControlServer(ctx context.Context, socketPath string) error 
 		return fmt.Errorf("chmod control socket: %w", err)
 	}
 
+	identity, err := socketIdentityForPath(path)
+	if err != nil {
+		_ = listener.Close()
+		return err
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+ControlReloadPath, s.handleControlReload)
 
@@ -72,7 +130,7 @@ func (s *server) runControlServer(ctx context.Context, socketPath string) error 
 		defer cancel()
 		_ = srv.Shutdown(shutdownCtx)
 		_ = listener.Close()
-		_ = os.Remove(path)
+		removeControlSocketIfOwned(path, identity)
 	}()
 
 	slog.Info("control socket listening", "path", path)
@@ -82,6 +140,16 @@ func (s *server) runControlServer(ctx context.Context, socketPath string) error 
 		return fmt.Errorf("serve control socket: %w", err)
 	}
 	return nil
+}
+
+func removeControlSocketIfOwned(path string, owned socketIdentity) {
+	current, err := socketIdentityForPath(path)
+	if err != nil {
+		return
+	}
+	if current.dev == owned.dev && current.ino == owned.ino {
+		_ = os.Remove(path)
+	}
 }
 
 func (s *server) handleControlReload(w http.ResponseWriter, req *http.Request) {
