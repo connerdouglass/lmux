@@ -44,6 +44,17 @@ func (s *server) Reload(ctx context.Context, configPath string) (*ReloadResult, 
 		return nil, fmt.Errorf("reload is not enabled for this server")
 	}
 
+	limitRegistry := s.compiler.LimitRegistry()
+	committed := false
+	if limitRegistry != nil {
+		limitRegistry.BeginStaging()
+		defer func() {
+			if !committed {
+				limitRegistry.DiscardStaging()
+			}
+		}()
+	}
+
 	program, configHash, err := loadProgram(configPath, s.compiler)
 	if err != nil {
 		metrics.ConfigReloadsTotal.WithLabelValues("failure").Inc()
@@ -62,6 +73,12 @@ func (s *server) Reload(ctx context.Context, configPath string) (*ReloadResult, 
 	s.configPath.Store(configPath)
 	if old != nil {
 		routing.SetLimitSourcesActive(old.publicModels, false)
+	}
+
+	if limitRegistry != nil {
+		activeLimits := routing.CollectLimitIdentities(program.PublicModels)
+		limitRegistry.CommitStaging(activeLimits)
+		committed = true
 	}
 
 	pruneReloadMetrics(program.PublicModels)

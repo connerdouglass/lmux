@@ -30,8 +30,13 @@ func (c *ServeCmd) Run() error {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
+	limitRegistry := routing.NewLimitRegistry()
+	healthRegistry := routing.NewHealthRegistry()
+
 	comp, err := compiler.New(compiler.Options{
 		UpstreamFactory: upstream.NewOpenAIModel,
+		LimitRegistry:   limitRegistry,
+		HealthRegistry:  healthRegistry,
 	})
 	if err != nil {
 		return fmt.Errorf("new compiler: %w", err)
@@ -41,6 +46,10 @@ func (c *ServeCmd) Run() error {
 	if err != nil {
 		return err
 	}
+	if limitRegistry != nil {
+		limitRegistry.SetActiveLimits(routing.CollectLimitIdentities(program.PublicModels))
+	}
+
 	publicModels := sortedModelNames(program.PublicModels)
 	slog.Info("loaded configuration",
 		"path", c.Config,

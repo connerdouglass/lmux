@@ -200,6 +200,9 @@ func mentionsGeneric(f Function, generic Type) bool {
 type Registry struct {
 	functions map[string]Function
 
+	limitRegistry  *routing.LimitRegistry
+	healthRegistry *routing.HealthRegistry
+
 	compilation *compilation
 }
 

@@ -997,8 +997,13 @@ func TestDistinctPublicLimitExpressionsAreIndependent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if program.PublicModels["one"] == program.PublicModels["two"] {
-		t.Fatal("distinct public limit() expressions must not share wrappers")
+	slotOne := routing.LimitSlotForTests(program.PublicModels["one"])
+	slotTwo := routing.LimitSlotForTests(program.PublicModels["two"])
+	if slotOne == nil || slotTwo == nil {
+		t.Fatal("expected limit wrappers")
+	}
+	if slotOne == slotTwo {
+		t.Fatal("distinct public limit() expressions must not share slots")
 	}
 }
 

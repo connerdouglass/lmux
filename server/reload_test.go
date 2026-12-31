@@ -317,7 +317,6 @@ public model assistant = priority(
 
 	select {
 	case <-enter:
-		// New generation acquired a fresh limit slot on slow while the old request still drains.
 	case <-time.After(2 * time.Second):
 		t.Fatal("expected new-generation request to reach slow upstream")
 	}
@@ -327,6 +326,185 @@ public model assistant = priority(
 	if !strings.Contains(string(thirdPayload), "slow") {
 		t.Fatalf("new generation should route to slow with a fresh limit, got %s", thirdPayload)
 	}
+}
+
+func TestFailedReloadDoesNotApplyStagedLimitCapacity(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	entered := make(chan struct{}, 4)
+	release := make(chan struct{})
+
+	slow := httptestUpstreamToken(t, "slow", func(w http.ResponseWriter, r *http.Request) {
+		entered <- struct{}{}
+		<-release
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"slow"}}]}`))
+	})
+
+	good := fmt.Sprintf(`
+upstream slow_up {
+    baseurl = %q
+    apikey = ""
+}
+public model assistant = limit(slow_up["m"], 1)
+`, slow.URL)
+	goodPath := filepath.Join(dir, "good.conf")
+	if err := os.WriteFile(goodPath, []byte(good), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	bad := fmt.Sprintf(`
+upstream slow_up {
+    baseurl = %q
+    apikey = ""
+}
+public model assistant = limit(slow_up["m"], 5)
+public model broken = missing["x"]
+`, slow.URL)
+	badPath := filepath.Join(dir, "bad.conf")
+	if err := os.WriteFile(badPath, []byte(bad), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	socket := filepath.Join(dir, "lmux.sock")
+	apiSrv := startReloadableServer(t, socket, goodPath)
+
+	body, _ := json.Marshal(map[string]any{
+		"model":    "assistant",
+		"messages": []any{map[string]string{"role": "user", "content": "hi"}},
+	})
+
+	go func() {
+		req, _ := http.NewRequest(http.MethodPost, fmt.Sprintf("http://%s/v1/chat/completions", apiSrv.Addr), bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		res, err := http.DefaultClient.Do(req)
+		if err == nil {
+			_, _ = io.Copy(io.Discard, res.Body)
+			_ = res.Body.Close()
+		}
+	}()
+
+	<-entered
+
+	fail := postReload(t, socket, badPath)
+	if fail.OK {
+		t.Fatal("expected failed reload")
+	}
+
+	secondBlocked := make(chan struct{})
+	go func() {
+		res, err := http.DefaultClient.Post(
+			fmt.Sprintf("http://%s/v1/chat/completions", apiSrv.Addr),
+			"application/json",
+			bytes.NewReader(body),
+		)
+		if err == nil {
+			_, _ = io.Copy(io.Discard, res.Body)
+			_ = res.Body.Close()
+		}
+		close(secondBlocked)
+	}()
+
+	select {
+	case <-entered:
+		t.Fatal("second request should not reach slow upstream while limit max is still 1")
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	release <- struct{}{}
+	<-secondBlocked
+}
+
+func TestReloadLimitCarryOver(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	enter := make(chan struct{}, 4)
+	release := make(chan struct{})
+
+	slow := httptestUpstreamToken(t, "slow", func(w http.ResponseWriter, r *http.Request) {
+		enter <- struct{}{}
+		<-release
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"slow"}}]}`))
+	})
+	fast := httptestUpstreamToken(t, "fast", nil)
+
+	limited := fmt.Sprintf(`
+upstream slow_up {
+    baseurl = %q
+    apikey = ""
+}
+upstream fast_up {
+    baseurl = %q
+    apikey = ""
+}
+public model assistant = priority(
+    limit(slow_up["m"], 1),
+    fast_up["m"],
+)
+`, slow.URL, fast.URL)
+
+	path := filepath.Join(dir, "limit.conf")
+	if err := os.WriteFile(path, []byte(limited), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	socket := filepath.Join(dir, "lmux.sock")
+	apiSrv := startReloadableServer(t, socket, path)
+
+	body, _ := json.Marshal(map[string]any{
+		"model":    "assistant",
+		"messages": []any{map[string]string{"role": "user", "content": "hi"}},
+	})
+
+	go func() {
+		req, _ := http.NewRequest(http.MethodPost, fmt.Sprintf("http://%s/v1/chat/completions", apiSrv.Addr), bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		res, err := http.DefaultClient.Do(req)
+		if err == nil {
+			_, _ = io.Copy(io.Discard, res.Body)
+			_ = res.Body.Close()
+		}
+	}()
+
+	<-enter
+
+	secondRes, err := http.DefaultClient.Post(
+		fmt.Sprintf("http://%s/v1/chat/completions", apiSrv.Addr),
+		"application/json",
+		bytes.NewReader(body),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondPayload, _ := io.ReadAll(secondRes.Body)
+	_ = secondRes.Body.Close()
+	if !strings.Contains(string(secondPayload), "fast") {
+		t.Fatalf("expected fast fallback while slot held, got %s", secondPayload)
+	}
+
+	reload := postReload(t, socket, path)
+	if !reload.OK {
+		t.Fatalf("reload failed: %s", reload.Error)
+	}
+
+	thirdRes, err := http.DefaultClient.Post(
+		fmt.Sprintf("http://%s/v1/chat/completions", apiSrv.Addr),
+		"application/json",
+		bytes.NewReader(body),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	thirdPayload, _ := io.ReadAll(thirdRes.Body)
+	_ = thirdRes.Body.Close()
+	if !strings.Contains(string(thirdPayload), "fast") {
+		t.Fatalf("limit slot should carry across reload while in-flight, got %s", thirdPayload)
+	}
+
+	release <- struct{}{}
 }
 
 type reloadHTTPResponse struct {
@@ -379,8 +557,12 @@ type runningReloadServer struct {
 func startReloadableServer(t *testing.T, socket, configPath string) *runningReloadServer {
 	t.Helper()
 
+	limitRegistry := routing.NewLimitRegistry()
+	healthRegistry := routing.NewHealthRegistry()
 	comp, err := compiler.New(compiler.Options{
 		UpstreamFactory: upstream.NewOpenAIModel,
+		LimitRegistry:   limitRegistry,
+		HealthRegistry:  healthRegistry,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -390,6 +572,7 @@ func startReloadableServer(t *testing.T, socket, configPath string) *runningRelo
 	if err != nil {
 		t.Fatal(err)
 	}
+	limitRegistry.SetActiveLimits(routing.CollectLimitIdentities(program.PublicModels))
 
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
