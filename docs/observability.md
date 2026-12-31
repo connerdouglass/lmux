@@ -30,6 +30,8 @@ Prometheus metrics are served on port `9992` at `/metrics`. lmux also exposes th
 | `lmux_config_last_reload_success_timestamp_seconds` | Gauge | — | Unix time of the last successful reload. |
 | `lmux_config_generation` | Gauge | `config_hash` | Active configuration generation number (short hash label). |
 
+After a successful configuration reload, gauge series for removed upstreams or models are pruned automatically. Counter series for upstreams that no longer exist are left at their last value until `lmux` restarts.
+
 Label cardinality is bounded to values from configuration: public model names, upstream names from `upstream { ... }` blocks, upstream model strings, and the fixed `_unknown` and `_none` sentinel labels (`_unknown` for unrecognized public models on rejected chat requests, `_none` for combinator exhaustion without an upstream invoke). The `label()` routing helper does not change Prometheus upstream labels; failover and upstream metrics use configured upstream names.
 
 ### Example PromQL
