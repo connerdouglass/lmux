@@ -9,9 +9,13 @@ import (
 
 func TestLimitStartupDoesNotResetInflightGauge(t *testing.T) {
 	metrics.RegisterMetrics()
+	metrics.LimitSources.ResetForTests()
+	t.Cleanup(metrics.LimitSources.ResetForTests)
+
 	registry := NewLimitRegistry()
 	inner := &healthyStub{name: "local", pingOK: true}
 	id := LimitIdentity{PublicModel: "a", Path: "0", Upstream: "u", UpstreamModel: "local"}
+	registry.SetActiveLimits(map[LimitIdentity]struct{}{id: {}})
 
 	first := Limit(inner, 1, WithLimitRegistry(registry), WithLimitIdentity(id)).(*limitModel)
 	if !first.tryAcquire() {
@@ -23,12 +27,10 @@ func TestLimitStartupDoesNotResetInflightGauge(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	upstream, upModel := UpstreamLabels(inner)
-	gauge := metrics.LimitInflight.WithLabelValues(upstream, upModel)
-	if v := metrics.CollectorValue(gauge); v < 0 {
-		t.Fatalf("inflight gauge = %v, must not be negative", v)
+	if v := metrics.LimitInflightValue(id.PublicModel, id.Upstream, id.UpstreamModel); v < 0 {
+		t.Fatalf("inflight = %v, must not be negative", v)
 	}
-	if v := metrics.CollectorValue(gauge); v != 1 {
-		t.Fatalf("inflight gauge = %v, want 1", v)
+	if v := metrics.LimitInflightValue(id.PublicModel, id.Upstream, id.UpstreamModel); v != 1 {
+		t.Fatalf("inflight = %v, want 1", v)
 	}
 }

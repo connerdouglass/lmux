@@ -204,11 +204,32 @@ func (lm *limitModel) InFlight() int {
 	return int(lm.inFlight.Load())
 }
 
-// LimitSlotForTests returns the shared slot for a limit() wrapper (tests only).
+// LimitSlotForTests returns the first shared limit slot in a model tree (tests only).
 func LimitSlotForTests(model Model) *LimitSlot {
-	lm, ok := model.(*limitModel)
-	if !ok || lm.slot == nil {
-		return nil
+	var slot *LimitSlot
+	walkLimitModels(model, map[Model]struct{}{}, func(lm *limitModel) {
+		if slot == nil && lm.slot != nil {
+			slot = lm.slot
+		}
+	})
+	return slot
+}
+
+func walkLimitModels(model Model, seen map[Model]struct{}, fn func(*limitModel)) {
+	if model == nil {
+		return
 	}
-	return lm.slot
+	if _, ok := seen[model]; ok {
+		return
+	}
+	seen[model] = struct{}{}
+
+	if lm, ok := model.(*limitModel); ok {
+		fn(lm)
+	}
+	if c, ok := model.(childModels); ok {
+		for _, child := range c.routingChildModels() {
+			walkLimitModels(child, seen, fn)
+		}
+	}
 }

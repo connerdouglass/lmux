@@ -992,7 +992,30 @@ func TestDistinctPublicLimitExpressionsAreIndependent(t *testing.T) {
 		public model two = limit(ollama["chat"], 1)
 	`)
 
-	program, err := newTestCompiler(t).Compile(config)
+	limitRegistry := routing.NewLimitRegistry()
+	compiler, err := New(Options{
+		UpstreamFactory: func(
+			upstream UpstreamConfig,
+			name string,
+		) (routing.Model, error) {
+			return &stubModel{
+				upstream: upstream.Name,
+				name:     name,
+			}, nil
+		},
+		LookupEnv: func(name string) (string, bool) {
+			if name == "TEST_API_KEY" {
+				return "test-secret", true
+			}
+			return "", false
+		},
+		LimitRegistry: limitRegistry,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	program, err := compiler.Compile(config)
 	if err != nil {
 		t.Fatal(err)
 	}
