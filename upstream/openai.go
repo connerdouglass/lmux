@@ -186,6 +186,7 @@ func (m *openaiModel) Invoke(req *http.Request) (*http.Response, error) {
 
 	logger.Debug("forwarding request upstream", "url", outbound.URL.Redacted())
 
+	sentAt := time.Now()
 	res, err := m.client.Do(outbound)
 	if err != nil {
 		logger.Warn("upstream request failed", "error", err)
@@ -209,7 +210,7 @@ func (m *openaiModel) Invoke(req *http.Request) (*http.Response, error) {
 	logger.Debug("upstream request succeeded", "status", res.StatusCode)
 	routing.RecordUpstreamAttempt(req, m, nil)
 	res.Header.Set(metrics.ServingUpstreamHeader, m.upstream.Name)
-	res.Body = wrapUpstreamStreamBody(res.Body, res.Header.Get("Content-Type"), time.Now(), m.upstream.Name, m.modelName)
+	res.Body = wrapUpstreamStreamBody(res.Body, res.Header.Get("Content-Type"), sentAt, m.upstream.Name, m.modelName)
 	return res, nil
 }
 
