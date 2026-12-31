@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 import json
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+STREAM_HOLD_SECONDS = 3
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -43,6 +46,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
+            time.sleep(STREAM_HOLD_SECONDS)
             self.wfile.write(b"data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n")
             self.wfile.write(b"data: [DONE]\n\n")
             return
