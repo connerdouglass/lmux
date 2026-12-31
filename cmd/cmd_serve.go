@@ -46,6 +46,9 @@ func (c *ServeCmd) Run() error {
 	if err != nil {
 		return err
 	}
+	if limitRegistry != nil {
+		limitRegistry.SetActiveLimits(routing.CollectLimitIdentities(program.PublicModels))
+	}
 
 	publicModels := sortedModelNames(program.PublicModels)
 	slog.Info("loaded configuration",

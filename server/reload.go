@@ -44,6 +44,17 @@ func (s *server) Reload(ctx context.Context, configPath string) (*ReloadResult, 
 		return nil, fmt.Errorf("reload is not enabled for this server")
 	}
 
+	limitRegistry := s.compiler.LimitRegistry()
+	committed := false
+	if limitRegistry != nil {
+		limitRegistry.BeginStaging()
+		defer func() {
+			if !committed {
+				limitRegistry.DiscardStaging()
+			}
+		}()
+	}
+
 	program, configHash, err := loadProgram(configPath, s.compiler)
 	if err != nil {
 		metrics.ConfigReloadsTotal.WithLabelValues("failure").Inc()
@@ -60,7 +71,13 @@ func (s *server) Reload(ctx context.Context, configPath string) (*ReloadResult, 
 	old := s.current.Swap(gen)
 	s.configPath.Store(configPath)
 
-	pruneReloadMetrics(program.PublicModels)
+	if limitRegistry != nil {
+		activeLimits := routing.CollectLimitIdentities(program.PublicModels)
+		limitRegistry.CommitStaging(activeLimits)
+		committed = true
+	}
+
+	pruneReloadMetrics(program.PublicModels, limitRegistry)
 	setConfigGenerationGauge(number, configHash)
 
 	result := &ReloadResult{
@@ -99,9 +116,9 @@ func (s *server) drainGeneration(old *graphGeneration) {
 	}
 }
 
-func pruneReloadMetrics(models map[string]routing.Model) {
+func pruneReloadMetrics(models map[string]routing.Model, limitRegistry *routing.LimitRegistry) {
 	active := routing.CollectActiveMetricLabels(models)
 	prunePublicModelGauges(active.PublicModels)
 	pruneModelGauges(active)
-	pruneLimitGauges(active)
+	pruneLimitGauges(active, limitRegistry)
 }

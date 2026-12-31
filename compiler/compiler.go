@@ -36,6 +36,14 @@ type Compiler struct {
 	healthRegistry  *routing.HealthRegistry
 }
 
+// LimitRegistry returns the shared limit registry when configured.
+func (c *Compiler) LimitRegistry() *routing.LimitRegistry {
+	if c == nil {
+		return nil
+	}
+	return c.limitRegistry
+}
+
 func New(opts Options) (*Compiler, error) {
 	if opts.UpstreamFactory == nil {
 		return nil, fmt.Errorf("upstream factory is required")
