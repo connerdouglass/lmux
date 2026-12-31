@@ -16,7 +16,8 @@ Prometheus metrics are served on port `9992` at `/metrics`. lmux also exposes th
 | `lmux_build_info` | Gauge | `version`, `commit`, `go_version` | Always `1`; carries build metadata (injected at link time; `commit` is the short Git SHA). |
 | `lmux_requests_total` | Counter | `model`, `status` | Chat completion requests (`status` is `2xx`, `4xx`, `5xx`, or `other`). Rejected chat bodies (HTTP 400) and unknown public models (HTTP 404) always use the `_unknown` model label; client-supplied model names from those requests are never used as label values. |
 | `lmux_request_duration_seconds` | Histogram | `model` | End-to-end request time until the response body is fully written (includes streaming). Recorded only for routed chat completions. |
-| `lmux_time_to_first_byte_seconds` | Histogram | `model` | Time from upstream headers to the first byte sent to the client. |
+| `lmux_time_to_first_token_seconds` | Histogram | `model`, `upstream` | Streaming only: time from when lmux receives the client request until the first non-empty model token (content, reasoning, or tool call delta) is forwarded to the client. Includes failover and queue time; `upstream` is the configured upstream that served the stream. Not recorded for non-streaming responses. |
+| `lmux_upstream_time_to_first_token_seconds` | Histogram | `upstream`, `upstream_model` | Streaming only: time from when lmux sends the request to that upstream until its first non-empty streamed token arrives. Measures only that server’s latency (no failover time). |
 | `lmux_inflight_requests` | Gauge | `model` | In-flight routed chat completion requests per public model. |
 | `lmux_upstream_requests_total` | Counter | `model`, `upstream`, `upstream_model`, `outcome` | Each routing candidate attempt (`outcome`: `success`, `error`, `timeout`, `rate_limited`, `unavailable`). |
 | `lmux_failovers_total` | Counter | `model`, `from_upstream`, `reason` | Times lmux advanced to another candidate after a failed try (`reason` uses the same bounded values as upstream outcomes, plus `limit` for `limit()` rejections). Not incremented when the last candidate fails. |
@@ -31,11 +32,17 @@ Label cardinality is bounded to values from configuration: public model names, u
 ### Example PromQL
 
 ```promql
-# Request rate per public model
-sum by (model) (rate(lmux_requests_total[5m]))
+# Requests in the selected dashboard range (low volume — prefer increase)
+sum by (model) (increase(lmux_requests_total[$__range]))
 
-# Failovers in the selected time range (low volume — prefer increase over rate)
+# Failovers in the selected time range
 sum(increase(lmux_failovers_total[1h]))
+
+# Client time to first token (streaming)
+histogram_quantile(0.95, sum by (le, model) (rate(lmux_time_to_first_token_seconds_bucket[5m])))
+
+# Per-upstream server time to first token
+histogram_quantile(0.95, sum by (le, upstream) (rate(lmux_upstream_time_to_first_token_seconds_bucket[5m])))
 
 # Health per configured upstream (filter with upstream label)
 lmux_model_healthy{upstream="ollama-gamingpc-nvidia"}
@@ -58,7 +65,7 @@ A starter dashboard lives at [`deploy/grafana/lmux.json`](https://github.com/con
 
 **Provision:** mount the JSON and the files under `deploy/grafana/provisioning/` (see the observability compose example below). Grafana loads the dashboard from `/var/lib/grafana/dashboards/lmux.json`.
 
-Failover-focused panels (`Failovers by upstream`, `Failovers by reason`, `Upstream share (success)`) are at the top so you can see traffic move when upstreams go offline.
+Counter panels use `increase(...[$__interval])` bar charts and `$__range` stat or bar-gauge totals so low-volume homelab traffic stays visible. Failover panels sit at the top; time-to-first-token panels cover client-visible latency and per-upstream server latency.
 
 ![lmux Grafana dashboard with traffic and failover panels after a demo workload](/grafana-dashboard.png)
 
