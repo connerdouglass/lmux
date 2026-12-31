@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/connerdouglass/lmux/metrics"
-	"github.com/prometheus/client_golang/prometheus/testutil"
 )
 
 type metricsStub struct {
@@ -45,14 +44,15 @@ func TestRecordFailoverIncrementsCounter(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", nil)
 	req = req.WithContext(metrics.WithPublicModel(req.Context(), "gpt"))
 
-	counter := metrics.FailoversTotal.WithLabelValues("gpt", "upstream-a")
-	before := testutil.ToFloat64(counter)
+	counter := metrics.FailoversTotal.WithLabelValues(
+		"gpt", "upstream-a", metrics.OutcomeError,
+	)
+	before := metrics.CollectorValue(counter)
 
-	RecordFailover(req, &metricsStub{label: "model-a"})
+	RecordFailover(req, &metricsStub{label: "model-a"}, errors.New("boom"))
 
-	after := testutil.ToFloat64(counter)
-	if after != before+1 {
-		t.Fatalf("counter went from %v to %v", before, after)
+	if metrics.CollectorValue(counter) != before+1 {
+		t.Fatalf("expected failover increment")
 	}
 }
 
@@ -63,11 +63,11 @@ func TestRecordUpstreamAttemptUnavailable(t *testing.T) {
 	counter := metrics.UpstreamRequestsTotal.WithLabelValues(
 		"gpt", "upstream-a", "model-a", metrics.OutcomeUnavailable,
 	)
-	before := testutil.ToFloat64(counter)
+	before := metrics.CollectorValue(counter)
 
 	RecordUpstreamAttempt(req, &metricsStub{label: "model-a"}, ErrUnhealthy)
 
-	if testutil.ToFloat64(counter) != before+1 {
+	if metrics.CollectorValue(counter) != before+1 {
 		t.Fatalf("expected upstream unavailable increment")
 	}
 }
@@ -79,8 +79,10 @@ func TestPriorityFailoverOnCandidateError(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", nil)
 	req = req.WithContext(metrics.WithPublicModel(req.Context(), "demo"))
 
-	counter := metrics.FailoversTotal.WithLabelValues("demo", "upstream-a")
-	before := testutil.ToFloat64(counter)
+	counter := metrics.FailoversTotal.WithLabelValues(
+		"demo", "upstream-a", metrics.OutcomeError,
+	)
+	before := metrics.CollectorValue(counter)
 
 	res, err := Priority(first, second).Invoke(req)
 	if err != nil {
@@ -88,7 +90,7 @@ func TestPriorityFailoverOnCandidateError(t *testing.T) {
 	}
 	_ = res.Body.Close()
 
-	if testutil.ToFloat64(counter) != before+1 {
+	if metrics.CollectorValue(counter) != before+1 {
 		t.Fatalf("expected single failover increment")
 	}
 }

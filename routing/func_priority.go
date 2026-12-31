@@ -46,7 +46,9 @@ func (pm *priorityModel) Invoke(req *http.Request) (*http.Response, error) {
 				"index", i,
 				"error", err,
 			)
-			RecordFailover(req, model)
+			if i < len(pm.models)-1 {
+				RecordFailover(req, model, err)
+			}
 			allErrors = append(allErrors, err)
 			continue
 		}

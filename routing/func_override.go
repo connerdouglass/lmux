@@ -26,6 +26,10 @@ func (om *overrideModel) Label() string {
 	return om.model.Label()
 }
 
+func (om *overrideModel) InnerForMetrics() Model {
+	return om.model
+}
+
 func (om *overrideModel) Startup(ctx context.Context) error {
 	return om.model.Startup(ctx)
 }

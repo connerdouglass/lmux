@@ -60,9 +60,9 @@ func (lm *limitModel) Invoke(req *http.Request) (*http.Response, error) {
 	}
 
 	release := releaseOnce(func() {
-		next := lm.inFlight.Add(-1)
+		lm.inFlight.Add(-1)
 		upstream, upstreamModel := UpstreamLabels(lm.model)
-		metrics.LimitInflight.WithLabelValues(upstream, upstreamModel).Set(float64(next))
+		metrics.LimitInflight.WithLabelValues(upstream, upstreamModel).Dec()
 	})
 
 	handOff := false
@@ -94,7 +94,7 @@ func (lm *limitModel) tryAcquire() bool {
 		}
 		if lm.inFlight.CompareAndSwap(current, current+1) {
 			upstream, upstreamModel := UpstreamLabels(lm.model)
-			metrics.LimitInflight.WithLabelValues(upstream, upstreamModel).Set(float64(current + 1))
+			metrics.LimitInflight.WithLabelValues(upstream, upstreamModel).Inc()
 			return true
 		}
 	}

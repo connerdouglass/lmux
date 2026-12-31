@@ -91,7 +91,7 @@ var (
 			Name: "lmux_failovers_total",
 			Help: "Times lmux moved to the next candidate after a failed attempt.",
 		},
-		[]string{"model", "from_upstream"},
+		[]string{"model", "from_upstream", "reason"},
 	)
 
 	LimitInflight = prometheus.NewGaugeVec(

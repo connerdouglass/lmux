@@ -149,6 +149,7 @@ func (s *server) httpPostChatCompletions(w http.ResponseWriter, req *http.Reques
 		logging.FromContext(req.Context()).Warn("invalid chat completion request",
 			"error", err,
 		)
+		recordRejectedChatRequest(metrics.UnknownPublicModel, http.StatusBadRequest)
 		writeAPIError(w, http.StatusBadRequest, APIError{
 			Message: "Invalid request body.",
 			Type:    "invalid_request_error",
@@ -163,6 +164,11 @@ func (s *server) httpPostChatCompletions(w http.ResponseWriter, req *http.Reques
 	model, ok := s.publicModels[body.model]
 	if !ok {
 		logging.FromContext(req.Context()).Warn("model not found")
+		modelLabel := body.model
+		if modelLabel == "" {
+			modelLabel = metrics.UnknownPublicModel
+		}
+		recordRejectedChatRequest(modelLabel, http.StatusNotFound)
 		writeAPIError(w, http.StatusNotFound, APIError{
 			Message: fmt.Sprintf("model not found: '%s'", body.model),
 		})

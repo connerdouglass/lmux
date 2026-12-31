@@ -49,7 +49,7 @@ func (rm *randomModel) Invoke(req *http.Request) (*http.Response, error) {
 
 	var allErrors []error
 
-	for _, i := range indices {
+	for attempt, i := range indices {
 		logger.Debug("trying random candidate", "index", i)
 
 		model := rm.models[i]
@@ -59,7 +59,9 @@ func (rm *randomModel) Invoke(req *http.Request) (*http.Response, error) {
 				"index", i,
 				"error", err,
 			)
-			RecordFailover(req, model)
+			if attempt < len(indices)-1 {
+				RecordFailover(req, model, err)
+			}
 			allErrors = append(allErrors, err)
 			continue
 		}

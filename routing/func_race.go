@@ -106,7 +106,7 @@ func (rm *raceModel) Invoke(req *http.Request) (*http.Response, error) {
 
 	var allErrors []error
 
-	for range rm.models {
+	for remaining := len(rm.models); remaining > 0; remaining-- {
 		select {
 		case result := <-results:
 			if result.err == nil &&
@@ -140,7 +140,9 @@ func (rm *raceModel) Invoke(req *http.Request) (*http.Response, error) {
 				"error", err,
 			)
 
-			RecordFailover(req, rm.models[result.index])
+			if remaining > 1 {
+				RecordFailover(req, rm.models[result.index], err)
+			}
 
 			allErrors = append(allErrors, fmt.Errorf(
 				"race candidate %d: %w",

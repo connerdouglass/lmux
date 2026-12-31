@@ -24,10 +24,11 @@ func RecordUpstreamAttempt(req *http.Request, candidate Model, err error) {
 }
 
 // RecordFailover increments lmux_failovers_total when routing moves past a candidate.
-func RecordFailover(req *http.Request, candidate Model) {
+func RecordFailover(req *http.Request, candidate Model, err error) {
 	publicModel := metrics.PublicModelFromContext(req.Context())
 	upstream, _ := UpstreamLabels(candidate)
-	metrics.FailoversTotal.WithLabelValues(publicModel, upstream).Inc()
+	reason := classifyFailoverReason(req, err)
+	metrics.FailoversTotal.WithLabelValues(publicModel, upstream, reason).Inc()
 }
 
 // RecordLimitRejection increments rejections when limit() has no capacity.
@@ -37,6 +38,22 @@ func RecordLimitRejection(req *http.Request, candidate Model) {
 	metrics.LimitRejectionsTotal.WithLabelValues(publicModel, upstream, upstreamModel).Inc()
 }
 
+// SetModelLoadedGauge records the result of a loaded() probe for one candidate model.
+func SetModelLoadedGauge(model Model, loaded bool) {
+	var value float64
+	if loaded {
+		value = 1
+	}
+	metrics.ModelLoaded.WithLabelValues(model.Label()).Set(value)
+}
+
+func classifyFailoverReason(req *http.Request, err error) string {
+	if errors.Is(err, ErrConcurrencyLimit) {
+		return metrics.OutcomeLimit
+	}
+	return classifyUpstreamOutcome(req, err)
+}
+
 func classifyUpstreamOutcome(req *http.Request, err error) string {
 	if err == nil {
 		return metrics.OutcomeSuccess
@@ -44,8 +61,10 @@ func classifyUpstreamOutcome(req *http.Request, err error) string {
 
 	switch {
 	case errors.Is(err, ErrUnhealthy),
-		errors.Is(err, ErrConcurrencyLimit),
 		errors.Is(err, ErrNotLoaded):
+		return metrics.OutcomeUnavailable
+
+	case errors.Is(err, ErrConcurrencyLimit):
 		return metrics.OutcomeUnavailable
 
 	case errors.Is(err, context.DeadlineExceeded):

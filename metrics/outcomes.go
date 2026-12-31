@@ -7,6 +7,7 @@ const (
 	OutcomeTimeout     = "timeout"
 	OutcomeRateLimited = "rate_limited"
 	OutcomeUnavailable = "unavailable"
+	OutcomeLimit       = "limit"
 )
 
 // RequestStatusLabel maps an HTTP status to a bounded status label.

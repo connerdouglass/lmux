@@ -35,6 +35,13 @@ func (cm *classifyModel) Label() string {
 	return "classify"
 }
 
+func (cm *classifyModel) InnerForMetrics() Model {
+	if cm.fallback != nil {
+		return cm.fallback
+	}
+	return cm.classifier
+}
+
 func (cm *classifyModel) Startup(ctx context.Context) error {
 	return cm.startupOnce.Startup(ctx, cm.models())
 }

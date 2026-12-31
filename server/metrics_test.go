@@ -12,7 +12,6 @@ import (
 
 	"github.com/connerdouglass/lmux/metrics"
 	"github.com/connerdouglass/lmux/routing"
-	"github.com/prometheus/client_golang/prometheus/testutil"
 )
 
 type streamServeStub struct {
@@ -51,11 +50,11 @@ func TestServeModelStreamingRecordsRequestMetrics(t *testing.T) {
 	req = req.WithContext(metrics.WithPublicModel(req.Context(), "demo"))
 
 	counter := metrics.RequestsTotal.WithLabelValues("demo", "2xx")
-	before := testutil.ToFloat64(counter)
+	before := metrics.CollectorValue(counter)
 
 	serveModel(rec, req, stubStream)
 
-	if testutil.ToFloat64(counter) != before+1 {
+	if metrics.CollectorValue(counter) != before+1 {
 		t.Fatal("expected completed request counter increment for stream")
 	}
 	if rec.Body.Len() == 0 {
@@ -63,8 +62,25 @@ func TestServeModelStreamingRecordsRequestMetrics(t *testing.T) {
 	}
 
 	inflight := metrics.InflightRequests.WithLabelValues("demo")
-	if testutil.ToFloat64(inflight) != 0 {
-		t.Fatalf("inflight = %v, want 0 after request finished", testutil.ToFloat64(inflight))
+	if metrics.CollectorValue(inflight) != 0 {
+		t.Fatalf("inflight = %v, want 0 after request finished", metrics.CollectorValue(inflight))
+	}
+}
+
+func TestRejectedChatRequestRecordsUnknownModel(t *testing.T) {
+	srv := &server{publicModels: map[string]routing.Model{}}
+
+	body, _ := json.Marshal(map[string]any{"model": "missing", "messages": []any{}})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(body))
+
+	counter := metrics.RequestsTotal.WithLabelValues("missing", "4xx")
+	before := metrics.CollectorValue(counter)
+
+	srv.httpPostChatCompletions(rec, req)
+
+	if metrics.CollectorValue(counter) != before+1 {
+		t.Fatalf("expected rejected unknown model counter increment")
 	}
 }
 
@@ -80,11 +96,11 @@ func TestHTTPPostChatCompletionsIncrementsRequestCounter(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(body))
 
 	counter := metrics.RequestsTotal.WithLabelValues("demo", "2xx")
-	before := testutil.ToFloat64(counter)
+	before := metrics.CollectorValue(counter)
 
 	srv.httpPostChatCompletions(rec, req)
 
-	if testutil.ToFloat64(counter) != before+1 {
+	if metrics.CollectorValue(counter) != before+1 {
 		t.Fatalf("expected request counter increment")
 	}
 	if rec.Code != http.StatusOK {
