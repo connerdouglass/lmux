@@ -14,6 +14,16 @@ class Handler(BaseHTTPRequestHandler):
         return
 
     def do_GET(self):  # noqa: N802
+        if self.path.rstrip("/") == "/api/ps":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(
+                json.dumps(
+                    {"models": [{"name": "llama", "model": "llama", "size": 0}]}
+                ).encode()
+            )
+            return
         if self.path.startswith("/v1/models/"):
             if not self.healthy:
                 self.send_response(503)
