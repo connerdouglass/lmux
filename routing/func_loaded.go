@@ -21,7 +21,17 @@ type loadedModel struct {
 }
 
 func (lm *loadedModel) Label() string {
+	if len(lm.models) == 1 {
+		return lm.models[0].Label()
+	}
 	return "loaded"
+}
+
+func (lm *loadedModel) InnerForMetrics() Model {
+	if len(lm.models) == 1 {
+		return lm.models[0]
+	}
+	return nil
 }
 
 func (lm *loadedModel) Startup(ctx context.Context) error {
