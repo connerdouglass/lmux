@@ -164,11 +164,7 @@ func (s *server) httpPostChatCompletions(w http.ResponseWriter, req *http.Reques
 	model, ok := s.publicModels[body.model]
 	if !ok {
 		logging.FromContext(req.Context()).Warn("model not found")
-		modelLabel := body.model
-		if modelLabel == "" {
-			modelLabel = metrics.UnknownPublicModel
-		}
-		recordRejectedChatRequest(modelLabel, http.StatusNotFound)
+		recordRejectedChatRequest(metrics.UnknownPublicModel, http.StatusNotFound)
 		writeAPIError(w, http.StatusNotFound, APIError{
 			Message: fmt.Sprintf("model not found: '%s'", body.model),
 		})
