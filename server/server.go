@@ -107,6 +107,23 @@ func (s *server) withGeneration(fn func(*graphGeneration)) {
 }
 
 func (s *server) Run(ctx context.Context) error {
+	var controlPath string
+	var controlListener net.Listener
+	var controlIdentity socketIdentity
+	if s.controlSocket != "" || s.compiler != nil {
+		socket := s.controlSocket
+		if socket == "" {
+			socket = defaultControlSocket()
+		}
+		path, listener, identity, err := listenControlSocket(socket)
+		if err != nil {
+			return err
+		}
+		controlPath = path
+		controlListener = listener
+		controlIdentity = identity
+	}
+
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		if err := s.runOpenAIServer(ctx, s.addr); err != nil {
@@ -118,13 +135,9 @@ func (s *server) Run(ctx context.Context) error {
 			slog.Error("run prometheus server", "error", err)
 		}
 	})
-	if s.controlSocket != "" || s.compiler != nil {
-		socket := s.controlSocket
-		if socket == "" {
-			socket = defaultControlSocket()
-		}
+	if controlListener != nil {
 		wg.Go(func() {
-			if err := s.runControlServer(ctx, socket); err != nil {
+			if err := s.runControlServer(ctx, controlPath, controlListener, controlIdentity); err != nil {
 				slog.Error("run control server", "error", err)
 			}
 		})

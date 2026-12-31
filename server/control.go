@@ -83,26 +83,34 @@ func guardExistingControlSocket(path string) error {
 	return fmt.Errorf("check control socket %q: %w", path, err)
 }
 
-func (s *server) runControlServer(ctx context.Context, socketPath string) error {
-	path, err := prepareControlSocket(socketPath)
+func listenControlSocket(socketPath string) (path string, listener net.Listener, identity socketIdentity, err error) {
+	path, err = prepareControlSocket(socketPath)
 	if err != nil {
-		return err
+		return "", nil, identity, err
 	}
 
-	listener, err := net.Listen("unix", path)
+	listener, err = net.Listen("unix", path)
 	if err != nil {
-		return fmt.Errorf("listen control socket: %w", err)
+		return "", nil, identity, fmt.Errorf("listen control socket: %w", err)
+	}
+	if unixLn, ok := listener.(*net.UnixListener); ok {
+		unixLn.SetUnlinkOnClose(false)
 	}
 	if err := os.Chmod(path, 0o600); err != nil {
 		_ = listener.Close()
-		return fmt.Errorf("chmod control socket: %w", err)
+		return "", nil, identity, fmt.Errorf("chmod control socket: %w", err)
 	}
 
-	identity, err := socketIdentityForPath(path)
+	identity, err = socketIdentityForPath(path)
 	if err != nil {
 		_ = listener.Close()
-		return err
+		return "", nil, identity, err
 	}
+
+	return path, listener, identity, nil
+}
+
+func (s *server) runControlServer(ctx context.Context, path string, listener net.Listener, identity socketIdentity) error {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+ControlReloadPath, s.handleControlReload)
@@ -114,13 +122,16 @@ func (s *server) runControlServer(ctx context.Context, socketPath string) error 
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), controlShutdownTimeout)
 		defer cancel()
 		_ = srv.Shutdown(shutdownCtx)
+		if unixLn, ok := listener.(*net.UnixListener); ok {
+			unixLn.SetUnlinkOnClose(false)
+		}
 		_ = listener.Close()
 		removeControlSocketIfOwned(path, identity)
 	}()
 
 	slog.Info("control socket listening", "path", path)
 
-	err = srv.Serve(listener)
+	err := srv.Serve(listener)
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("serve control socket: %w", err)
 	}
