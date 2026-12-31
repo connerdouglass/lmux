@@ -6,7 +6,14 @@ const siteDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const distDir = resolve(siteDir, ".vitepress/dist");
 const docsDir = resolve(siteDir, "../docs");
 
-const requiredRoot = ["favicon.svg", "logo-mark.svg", "og-image.png"];
+const requiredRoot = [
+  "favicon.svg",
+  "favicon-32.png",
+  "apple-touch-icon.png",
+  "og-image.png",
+  "logo-light.svg",
+  "logo-dark.svg",
+];
 
 const errors = [];
 
@@ -84,7 +91,8 @@ function scanHtml(htmlFile, html) {
     }
   }
 
-  const assetRe = /\/(?:favicon\.svg|logo-mark\.svg|og-image\.png|examples\/[^"'\s]+\.conf)/g;
+  const assetRe =
+    /\/(?:favicon\.svg|favicon-32\.png|apple-touch-icon\.png|og-image\.png|logo-light\.svg|logo-dark\.svg|examples\/[^"'\s]+\.conf)/g;
   let a;
   while ((a = assetRe.exec(html)) !== null) {
     checkPath(a[0]);

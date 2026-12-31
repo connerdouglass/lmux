@@ -36,11 +36,4 @@ npm run check:hero-layout
 
 Output directory: `site/.vitepress/dist` (upload this folder to any static host).
 
-### Regenerate Open Graph image (manual)
-
-The committed `docs/public/og-image.png` is not rebuilt in CI. After changing the hero snippet, optionally run:
-
-```sh
-pip install pillow
-python3 site/scripts/render_og_image.py
-```
+Branding assets live under `docs/public/` (served as site root paths). The editable OG artwork source is `site/assets/og-image.svg`; export `docs/public/og-image.png` from it when the share card needs to change. Wordmark font credit: see `docs/public/FONT.txt`.

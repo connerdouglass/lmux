@@ -4,7 +4,6 @@ title: lmux
 titleTemplate: false
 description: A programmable LLM gateway for local and cloud inference.
 hero:
-  name: lmux
   text: When local inference is down or busy, your apps keep working.
   tagline: Route OpenAI-compatible traffic across gaming PCs, a MacBook, Ollama, and cloud APIs with a short declarative config—not imperative proxy rules.
   actions:

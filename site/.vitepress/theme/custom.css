@@ -1,6 +1,7 @@
 @import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap");
 
 :root {
+  --vp-nav-logo-height: 30px;
   --vp-c-brand-1: #0d9488;
   --vp-c-brand-2: #0f766e;
   --vp-c-brand-3: #115e59;
@@ -14,6 +15,37 @@
   --vp-c-brand-2: #14b8a6;
   --vp-c-brand-3: #0d9488;
   --vp-c-brand-soft: rgba(45, 212, 191, 0.12);
+}
+
+.VPNavBarTitle :deep(.logo) {
+  margin-right: 0;
+}
+
+.VPHero .hero-wordmark.name {
+  display: block;
+  padding: 0;
+  background: none;
+  -webkit-text-fill-color: unset;
+  color: inherit;
+  font-size: unset;
+  line-height: 0;
+  max-width: min(280px, 100%);
+  margin-bottom: 0.35rem;
+}
+
+.VPHero .hero-wordmark .hero-logo {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 5.5rem;
+}
+
+html:not(.dark) .VPHero .hero-wordmark .hero-logo.dark {
+  display: none;
+}
+
+.dark .VPHero .hero-wordmark .hero-logo.light {
+  display: none;
 }
 
 .VPHero .tagline {
@@ -95,7 +127,7 @@ html:not(.dark) .hero-config-wrap.vp-code pre.shiki {
   }
 
   .hero-config-wrap pre.shiki {
-    padding-inline: 1.3rem;
+    padding: 1.15rem 1.35rem;
   }
 }
 
@@ -139,6 +171,11 @@ html:not(.dark) .hero-config-wrap.vp-code pre.shiki {
   .VPHome .VPHero.has-image .name,
   .VPHome .VPHero.has-image .text {
     max-width: none;
+  }
+
+  .VPHome .VPHero.has-image .hero-wordmark.name {
+    margin-left: 0;
+    margin-right: auto;
   }
 }
 
