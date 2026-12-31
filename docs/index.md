@@ -1,11 +1,11 @@
 ---
 layout: home
-title: lmux
+title: "lmux — Your AI infrastructure. One endpoint."
 titleTemplate: false
-description: A programmable LLM gateway for local and cloud inference.
+description: lmux is a programmable LLM gateway. Route inference across your GPUs, local machines and cloud providers with a programmable configuration language.
 hero:
-  text: When local inference is down or busy, your apps keep working.
-  tagline: Route OpenAI-compatible traffic across gaming PCs, a MacBook, Ollama, and cloud APIs with a short declarative config—not imperative proxy rules.
+  text: Your AI infrastructure.<br>One endpoint.
+  tagline: Route inference across your GPUs, local machines and cloud providers with a programmable configuration language.
   actions:
     - theme: brand
       text: Get started
@@ -34,7 +34,7 @@ features:
 
 **Hosted documentation:** [lmux.sh](https://lmux.sh)
 
-A programmable LLM gateway for local and cloud inference. Markdown in this folder is the source for that site; start with [getting-started.md](getting-started.md) on GitHub or [Get started](https://lmux.sh/getting-started) on the web.
+lmux is a programmable LLM gateway—one OpenAI-compatible endpoint for local GPUs and cloud APIs. Markdown in this folder is the source for [lmux.sh](https://lmux.sh); start with [getting-started.md](getting-started.md) on GitHub or [Get started](https://lmux.sh/getting-started) on the web.
 
 ```conf
 public model assistant = priority(

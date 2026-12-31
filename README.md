@@ -6,7 +6,7 @@
   <img src="docs/public/logo-light.svg" width="260" alt="lmux" />
 </picture>
 
-**A programmable LLM gateway for local and cloud inference.**
+**Your AI infrastructure. One endpoint.**
 
 [Website](https://lmux.sh) ·
 [Getting started](https://lmux.sh/getting-started) ·
@@ -20,7 +20,24 @@
 
 </div>
 
-When your gaming PC, MacBook, or homelab node goes offline or is busy loading a model, your apps should keep one endpoint and model name. lmux is an OpenAI-compatible HTTP proxy with a short declarative routing language—try local inference first, fall back to another machine or a cloud API, and skip nodes that are still cold. It is a programmable alternative to tools such as [LiteLLM](https://github.com/BerriAI/litellm), not a feature-for-feature replacement.
+Route inference across your GPUs, local machines and cloud providers with a programmable configuration language. lmux is a programmable LLM gateway: one OpenAI-compatible endpoint for agents, chat UIs, and IDEs—local-first with cloud fallback when you need it, without rewriting client code. It is a programmable alternative to tools such as [LiteLLM](https://github.com/BerriAI/litellm), not a feature-for-feature replacement.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/public/architecture-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/public/architecture-light.svg" />
+  <img src="docs/public/architecture-light.svg" width="900" alt="lmux routes client traffic to local GPUs and cloud inference APIs." />
+</picture>
+
+*Applications are decoupled from the physical machines and providers running inference.*
+
+### Who it's for
+
+| Audience | How lmux helps |
+| --- | --- |
+| Homelab enthusiasts with multiple GPU machines | Spread load with [`random()` / `healthy()`](https://lmux.sh/cookbook#recipe-2-—-load-balance-multiple-gpus) across gaming PCs and home servers. |
+| Developers running autonomous AI agents around the clock | [`priority()` / `healthy()`](https://lmux.sh/cookbook#recipe-1-—-prefer-local-inference-with-cloud-fallback) fail over when a host reboots or Ollama is down. |
+| Small businesses reducing cloud inference costs | Prefer local GPUs; cloud spend only when homelab capacity cannot serve—see [local + cloud fallback](https://lmux.sh/cookbook#recipe-1-—-prefer-local-inference-with-cloud-fallback). |
+| Privacy-conscious users who want explicit control over where requests go | Keep sensitive traffic on LAN with [`classify()` and local-only routes](https://lmux.sh/cookbook#recipe-6-—-keep-potentially-sensitive-data-local). |
 
 ```conf
 upstream ollama {

@@ -6,7 +6,7 @@ import { chromium } from "playwright";
 const siteDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const previewPort = 43173;
 const baseUrl = `http://127.0.0.1:${previewPort}`;
-const widths = [375, 768, 960, 1100, 1280, 1440];
+const widths = [360, 375, 768, 960, 1100, 1280, 1440, 1920];
 const SIDE_BY_SIDE_MIN = 1200;
 const CENTER_TOLERANCE_PX = 3;
 const LEFT_ALIGN_TOLERANCE_PX = 3;
@@ -97,6 +97,10 @@ try {
       const actionsRow =
         document.querySelector(".VPHomeHero .actions .action") ??
         document.querySelector(".VPHomeHero .actions");
+      const preEl = document.querySelector(".VPHomeHero .hero-config-wrap pre");
+      const preStyle = preEl ? getComputedStyle(preEl) : null;
+      const headlineEl = document.querySelector(".VPHomeHero .heading .text");
+      const headlineLineCount = headlineEl ? headlineEl.getClientRects().length : 0;
       return {
         main: rect(".VPHomeHero .main"),
         heading: rect(".VPHomeHero .heading"),
@@ -106,11 +110,16 @@ try {
         })() : null,
         headline: rect(".VPHomeHero .heading .text"),
         headlineFontSize,
+        headlineLineCount,
         tagline: rect(".VPHomeHero .tagline"),
         card: rect(".VPHomeHero .hero-config-wrap pre"),
         actions: actionsRow ? rect(".VPHomeHero .actions") : null,
         preAlign,
         wrapAlign,
+        preScrollWidth: preEl?.scrollWidth ?? 0,
+        preClientWidth: preEl?.clientWidth ?? 0,
+        prePadL: preStyle ? parseFloat(preStyle.paddingLeft) : 0,
+        prePadR: preStyle ? parseFloat(preStyle.paddingRight) : 0,
       };
     });
 
@@ -120,11 +129,16 @@ try {
       wordmark,
       headline,
       headlineFontSize,
+      headlineLineCount,
       tagline,
       card,
       actions,
       preAlign,
       wrapAlign,
+      preScrollWidth,
+      preClientWidth,
+      prePadL,
+      prePadR,
     } = data;
 
     if (!card || !heading || !wordmark || !headline || !main) {
@@ -135,6 +149,24 @@ try {
     if (width >= 960 && headlineFontSize < DESKTOP_HEADLINE_MIN_PX) {
       errors.push(
         `${width}px: headline font-size ${headlineFontSize}px, expected >= ${DESKTOP_HEADLINE_MIN_PX}px`,
+      );
+    }
+
+    if (width <= 390 && headlineLineCount > 2) {
+      errors.push(
+        `${width}px: headline renders ${headlineLineCount} lines, expected at most 2`,
+      );
+    }
+
+    if (width >= 1200 && preScrollWidth > preClientWidth + 1) {
+      errors.push(
+        `${width}px: hero config pre overflows (scroll ${preScrollWidth} > client ${preClientWidth})`,
+      );
+    }
+
+    if (width >= 1200 && Math.abs(prePadL - prePadR) > 4) {
+      errors.push(
+        `${width}px: hero config pre horizontal padding asymmetric (L ${prePadL}px, R ${prePadR}px)`,
       );
     }
 

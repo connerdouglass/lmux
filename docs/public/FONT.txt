@@ -3,7 +3,9 @@ Source: Geist, by the Geist Project Authors (Vercel), https://github.com/vercel/
 License: SIL Open Font License, Version 1.1 (https://openfontlicense.org)
 Copyright 2024 The Geist Project Authors.
 
-The letters are unmodified Geist outlines, set as lowercase "lmux" with slight negative tracking (-0.3 units at a 46-unit em). No Reserved Font Name issue applies to outlined logo artwork, but the font files themselves are not redistributed here.
+The letters are unmodified Geist outlines, set as lowercase "lmux" with slight negative tracking (-0.3 units at a 46-unit em). No Reserved Font Name issue applies to outlined logo artwork.
+
+Self-hosted UI fonts for the docs site live under fonts/ (Geist Regular, Medium, SemiBold woff2). License: fonts/Geist-OFL.txt (SIL OFL 1.1).
 
 Colors:
 - Light lockup: mark #0f766e, wordmark #18181b
