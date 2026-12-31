@@ -14,7 +14,7 @@ Prometheus metrics are served on port `9992` at `/metrics`. lmux also exposes th
 | Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |
 | `lmux_build_info` | Gauge | `version`, `commit`, `go_version` | Always `1`; carries build metadata (injected at link time; `commit` is the short Git SHA). |
-| `lmux_requests_total` | Counter | `model`, `status` | Chat completion requests (`status` is `2xx`, `4xx`, `5xx`, or `other`). Includes rejected bodies and unknown models under `_unknown` when no configured public model applies. |
+| `lmux_requests_total` | Counter | `model`, `status` | Chat completion requests (`status` is `2xx`, `4xx`, `5xx`, or `other`). Rejected chat bodies (HTTP 400) and unknown public models (HTTP 404) always use the `_unknown` model label; client-supplied model names from those requests are never used as label values. |
 | `lmux_request_duration_seconds` | Histogram | `model` | End-to-end request time until the response body is fully written (includes streaming). Recorded only for routed chat completions. |
 | `lmux_time_to_first_byte_seconds` | Histogram | `model` | Time from upstream headers to the first byte sent to the client. |
 | `lmux_inflight_requests` | Gauge | `model` | In-flight routed chat completion requests per public model. |
@@ -23,7 +23,7 @@ Prometheus metrics are served on port `9992` at `/metrics`. lmux also exposes th
 | `lmux_limit_inflight` | Gauge | `upstream`, `upstream_model` | Active slots held inside a `limit()` wrapper. |
 | `lmux_limit_capacity` | Gauge | `upstream`, `upstream_model` | Configured concurrency for a `limit()` wrapper. |
 | `lmux_limit_rejections_total` | Counter | `model`, `upstream`, `upstream_model` | Requests rejected because `limit()` had no free slots. |
-| `lmux_model_healthy` | Gauge | `label` | `1` when `healthy()` marks the model up, otherwise `0` (label is the wrapped upstream model name). |
+| `lmux_model_healthy` | Gauge | `label` | `1` when `healthy()` marks the candidate up, otherwise `0`. The `label` value is the candidate’s `Label()` — the `label()` combinator name when `label()` wraps the candidate inside `healthy()`, otherwise the wrapped upstream model name. |
 | `lmux_model_loaded` | Gauge | `label` | `1` when a `loaded()` probe last saw the model in memory, otherwise `0` (updated only from `loaded()` checks). |
 
 Label cardinality is bounded to values from configuration: public model names, upstream names from `upstream { ... }` blocks, upstream model strings, and the fixed `_unknown` public model label. The `label()` routing helper does not change Prometheus upstream labels; failover and upstream metrics use configured upstream names.
@@ -57,7 +57,7 @@ A starter dashboard lives at [`deploy/grafana/lmux.json`](https://github.com/con
 
 Failover-focused panels (`Failovers by upstream`, `Failovers by reason`, `Upstream share (success)`) are at the top so you can see traffic move when upstreams go offline.
 
-![lmux Grafana dashboard with traffic and failover panels after a demo workload](/docs/public/grafana-dashboard.png)
+![lmux Grafana dashboard with traffic and failover panels after a demo workload](/grafana-dashboard.png)
 
 ## Local stack (lmux + Prometheus + Grafana)
 
