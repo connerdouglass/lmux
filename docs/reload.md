@@ -65,7 +65,7 @@ For `limit()`, counters start at zero on the new generation. In-flight requests 
 
 For `healthy()`, each new wrapper starts unknown until its initial ping during startup of the candidate graph (before the swap). Probe goroutines from the retired generation stop after the swap.
 
-Gauge metrics (`lmux_model_healthy`, `lmux_model_loaded`, `lmux_limit_*`, `lmux_inflight_requests`, `lmux_config_generation`) drop label sets that no longer exist after a successful reload. `lmux_limit_inflight` is set from each wrapper's live count, so it does not go negative when a generation retires. Counter metrics (`lmux_limit_rejections_total`, `lmux_upstream_requests_total`, `lmux_failovers_total`, and related counters) keep historical series for removed upstreams until process restart.
+Gauge metrics (`lmux_model_healthy`, `lmux_model_loaded`, `lmux_inflight_requests`, `lmux_config_generation`) drop label sets that no longer exist after a successful reload. `lmux_limit_inflight` and `lmux_limit_capacity` are computed at scrape time from live `limit()` wrappers (including draining generations for in-flight), labeled by public `model`, `upstream`, and `upstream_model`, so values do not go stale or negative. Counter metrics (`lmux_limit_rejections_total`, `lmux_upstream_requests_total`, `lmux_failovers_total`, and related counters) keep historical series for removed upstreams until process restart.
 
 ## In-flight requests
 

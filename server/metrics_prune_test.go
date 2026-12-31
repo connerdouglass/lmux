@@ -19,8 +19,6 @@ func TestPruneReloadMetricsDropsRemovedUpstream(t *testing.T) {
 
 	metrics.ModelHealthy.WithLabelValues("llama", "llama").Set(1)
 	metrics.ModelLoaded.WithLabelValues("llama", "llama").Set(1)
-	metrics.LimitInflight.WithLabelValues("llama", "llama").Set(1)
-	metrics.LimitCapacity.WithLabelValues("llama", "llama").Set(2)
 
 	pruneReloadMetrics(map[string]routing.Model{"bot": wrapped})
 	if metrics.CollectorValue(metrics.ModelHealthy.WithLabelValues("llama", "llama")) != 1 {
@@ -34,9 +32,6 @@ func TestPruneReloadMetricsDropsRemovedUpstream(t *testing.T) {
 	if metrics.CollectorValue(metrics.ModelLoaded.WithLabelValues("llama", "llama")) != 0 {
 		t.Fatal("expected removed upstream loaded series to be pruned")
 	}
-	if metricsModelInflightCapacity("llama", "llama") {
-		t.Fatal("expected removed limit gauges to be pruned")
-	}
 }
 
 func TestPruneReloadMetricsWithoutHealthyClearsHealthySeries(t *testing.T) {
@@ -49,11 +44,6 @@ func TestPruneReloadMetricsWithoutHealthyClearsHealthySeries(t *testing.T) {
 	if metrics.CollectorValue(metrics.ModelHealthy.WithLabelValues("llama", "llama")) != 0 {
 		t.Fatal("expected no healthy series without healthy() wrapper")
 	}
-}
-
-func metricsModelInflightCapacity(upstream, label string) bool {
-	return metrics.CollectorValue(metrics.LimitInflight.WithLabelValues(upstream, label)) != 0 ||
-		metrics.CollectorValue(metrics.LimitCapacity.WithLabelValues(upstream, label)) != 0
 }
 
 type routingMetricsStub struct {

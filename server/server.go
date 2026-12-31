@@ -75,6 +75,7 @@ func NewWithOptions(ctx context.Context, opts Options) (Server, error) {
 		return nil, fmt.Errorf("initialize server: %w", err)
 	}
 	srv.current.Store(gen)
+	routing.RegisterLimitSources(opts.PublicModels)
 	setConfigGenerationGauge(number, opts.ConfigHash)
 
 	return srv, nil

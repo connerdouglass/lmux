@@ -950,8 +950,8 @@
       },
       "targets": [
         {
-          "expr": "lmux_limit_inflight{upstream=~\"$upstream\"}",
-          "legendFormat": "inflight {{upstream}} / {{upstream_model}}",
+          "expr": "sum by (model, upstream, upstream_model) (lmux_limit_inflight{upstream=~\"$upstream\"})",
+          "legendFormat": "inflight {{model}} / {{upstream}} / {{upstream_model}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -959,8 +959,8 @@
           }
         },
         {
-          "expr": "lmux_limit_capacity{upstream=~\"$upstream\"}",
-          "legendFormat": "capacity {{upstream}} / {{upstream_model}}",
+          "expr": "sum by (model, upstream, upstream_model) (lmux_limit_capacity{upstream=~\"$upstream\"})",
+          "legendFormat": "capacity {{model}} / {{upstream}} / {{upstream_model}}",
           "refId": "B",
           "datasource": {
             "type": "prometheus",

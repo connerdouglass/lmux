@@ -14,11 +14,6 @@ func pruneModelGauges(active routing.ActiveMetricLabels) {
 	metrics.PruneGaugeVec(metrics.ModelLoaded, []string{"upstream", "label"}, active.ModelLoaded)
 }
 
-func pruneLimitGauges(active routing.ActiveMetricLabels) {
-	metrics.PruneGaugeVec(metrics.LimitInflight, []string{"upstream", "upstream_model"}, active.Limit)
-	metrics.PruneGaugeVec(metrics.LimitCapacity, []string{"upstream", "upstream_model"}, active.Limit)
-}
-
 func setConfigGenerationGauge(number uint64, configHash string) {
 	hash := routing.HashGeneration(number, configHash)
 	active := map[string]struct{}{

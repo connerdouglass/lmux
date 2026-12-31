@@ -12,8 +12,6 @@ func TestPruneGaugeVecLabelsRemovesStaleSeries(t *testing.T) {
 		Help: "test",
 	}, []string{"upstream", "label"})
 
-	Registry.MustRegister(vec)
-
 	vec.WithLabelValues("keep", "a").Set(1)
 	vec.WithLabelValues("drop", "b").Set(1)
 

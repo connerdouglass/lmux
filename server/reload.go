@@ -56,9 +56,13 @@ func (s *server) Reload(ctx context.Context, configPath string) (*ReloadResult, 
 		metrics.ConfigReloadsTotal.WithLabelValues("failure").Inc()
 		return nil, err
 	}
+	routing.RegisterLimitSources(program.PublicModels)
 
 	old := s.current.Swap(gen)
 	s.configPath.Store(configPath)
+	if old != nil {
+		routing.SetLimitSourcesActive(old.publicModels, false)
+	}
 
 	pruneReloadMetrics(program.PublicModels)
 	setConfigGenerationGauge(number, configHash)
@@ -91,6 +95,7 @@ func (s *server) drainGeneration(old *graphGeneration) {
 	drainCtx, cancel := context.WithTimeout(context.Background(), routing.DrainTimeout)
 	defer cancel()
 	old.waitDrain(drainCtx)
+	routing.UnregisterLimitSources(old.publicModels)
 	if drainCtx.Err() != nil {
 		slog.Warn("timed out waiting for in-flight requests to drain after reload",
 			"generation", old.number,
@@ -103,5 +108,4 @@ func pruneReloadMetrics(models map[string]routing.Model) {
 	active := routing.CollectActiveMetricLabels(models)
 	prunePublicModelGauges(active.PublicModels)
 	pruneModelGauges(active)
-	pruneLimitGauges(active)
 }

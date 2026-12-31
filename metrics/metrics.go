@@ -111,21 +111,9 @@ var (
 		[]string{"model", "from_upstream", "reason"},
 	)
 
-	LimitInflight = prometheus.NewGaugeVec(
-		prometheus.GaugeOpts{
-			Name: "lmux_limit_inflight",
-			Help: "In-flight requests inside a limit() wrapper.",
-		},
-		[]string{"upstream", "upstream_model"},
-	)
-
-	LimitCapacity = prometheus.NewGaugeVec(
-		prometheus.GaugeOpts{
-			Name: "lmux_limit_capacity",
-			Help: "Configured concurrency capacity for a limit() wrapper.",
-		},
-		[]string{"upstream", "upstream_model"},
-	)
+	// LimitSources backs the custom lmux_limit_inflight / lmux_limit_capacity collector.
+	LimitSources          = newLimitMetricsRegistry()
+	limitMetricsCollector = newLimitMetricsCollector(LimitSources)
 
 	LimitRejectionsTotal = prometheus.NewCounterVec(
 		prometheus.CounterOpts{
@@ -187,8 +175,7 @@ func RegisterMetrics() {
 			InflightRequests,
 			UpstreamRequestsTotal,
 			FailoversTotal,
-			LimitInflight,
-			LimitCapacity,
+			limitMetricsCollector,
 			LimitRejectionsTotal,
 			ModelHealthy,
 			ModelLoaded,
