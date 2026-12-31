@@ -40,6 +40,18 @@ func (m *metricsStub) UpstreamMetricLabels() (string, string) {
 	return "upstream-a", m.label
 }
 
+func TestSetModelHealthyGaugeUsesUpstreamLabel(t *testing.T) {
+	model := &metricsStub{label: "llama"}
+	gauge := metrics.ModelHealthy.WithLabelValues("upstream-a", "llama")
+	before := metrics.CollectorValue(gauge)
+
+	SetModelHealthyGauge(model, true)
+
+	if metrics.CollectorValue(gauge) != before+1 {
+		t.Fatalf("expected healthy gauge for upstream-a/llama")
+	}
+}
+
 func TestRecordFailoverIncrementsCounter(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", nil)
 	req = req.WithContext(metrics.WithPublicModel(req.Context(), "gpt"))

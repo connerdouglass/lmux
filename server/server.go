@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/connerdouglass/lmux/internal/ssemetrics"
 	"github.com/connerdouglass/lmux/logging"
 	"github.com/connerdouglass/lmux/metrics"
 	"github.com/connerdouglass/lmux/routing"
@@ -329,6 +330,7 @@ func serveModel(
 	writer := &responseLifecycle{
 		ResponseWriter: w,
 		publicModel:    publicModel,
+		requestStart:   start,
 	}
 
 	var resp *http.Response
@@ -390,6 +392,12 @@ func serveModel(
 
 	// Production code should filter hop-by-hop headers.
 	for key, values := range resp.Header {
+		if http.CanonicalHeaderKey(key) == metrics.ServingUpstreamHeader {
+			if writer.servingUpstream == "" && len(values) > 0 {
+				writer.servingUpstream = values[0]
+			}
+			continue
+		}
 		for _, value := range values {
 			writer.Header().Add(key, value)
 		}
@@ -402,7 +410,7 @@ func serveModel(
 		resp.Header.Get("Content-Type"),
 		"text/event-stream",
 	) {
-		if err := streamResponse(writer, resp.Body); err != nil {
+		if err := streamResponse(writer, resp.Body, writer.markFirstToken); err != nil {
 			logger.Warn("stream interrupted", "error", err)
 		}
 		return
@@ -417,15 +425,15 @@ func serveModel(
 // after streaming has started do not send a second HTTP response.
 type responseLifecycle struct {
 	http.ResponseWriter
-	headersSent     bool
-	publicModel     string
-	firstByteMarked bool
-	streamStart     time.Time
+	headersSent      bool
+	publicModel      string
+	servingUpstream  string
+	requestStart     time.Time
+	firstTokenMarked bool
 }
 
 func (w *responseLifecycle) WriteHeader(status int) {
 	w.headersSent = true
-	w.streamStart = time.Now()
 	w.ResponseWriter.WriteHeader(status)
 }
 
@@ -433,17 +441,20 @@ func (w *responseLifecycle) Write(p []byte) (int, error) {
 	if !w.headersSent {
 		w.WriteHeader(http.StatusOK)
 	}
-	w.markFirstByte()
 	return w.ResponseWriter.Write(p)
 }
 
-func (w *responseLifecycle) markFirstByte() {
-	if w.firstByteMarked || w.streamStart.IsZero() {
+func (w *responseLifecycle) markFirstToken() {
+	if w.firstTokenMarked || w.requestStart.IsZero() {
 		return
 	}
-	w.firstByteMarked = true
-	metrics.TimeToFirstByte.WithLabelValues(w.publicModel).Observe(
-		time.Since(w.streamStart).Seconds(),
+	w.firstTokenMarked = true
+	upstream := w.servingUpstream
+	if upstream == "" {
+		upstream = "unknown"
+	}
+	metrics.TimeToFirstToken.WithLabelValues(w.publicModel, upstream).Observe(
+		time.Since(w.requestStart).Seconds(),
 	)
 }
 
@@ -475,29 +486,22 @@ func requestErrorLevel(status int) slog.Level {
 func streamResponse(
 	w http.ResponseWriter,
 	body io.Reader,
+	onToken func(),
 ) error {
 	controller := http.NewResponseController(w)
-	buf := make([]byte, 4096)
+	flusher := &flushWriter{ResponseWriter: w, controller: controller}
+	return ssemetrics.Forward(flusher, body, onToken)
+}
 
-	for {
-		n, err := body.Read(buf)
+type flushWriter struct {
+	http.ResponseWriter
+	controller *http.ResponseController
+}
 
-		if n > 0 {
-			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
-				return writeErr
-			}
-
-			if flushErr := controller.Flush(); flushErr != nil {
-				return flushErr
-			}
-		}
-
-		if err == io.EOF {
-			return nil
-		}
-
-		if err != nil {
-			return err
-		}
+func (f *flushWriter) Write(p []byte) (int, error) {
+	n, err := f.ResponseWriter.Write(p)
+	if err == nil {
+		_ = f.controller.Flush()
 	}
+	return n, err
 }

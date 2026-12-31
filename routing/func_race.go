@@ -105,6 +105,7 @@ func (rm *raceModel) Invoke(req *http.Request) (*http.Response, error) {
 	}
 
 	var allErrors []error
+	lastFailedIndex := -1
 
 	for remaining := len(rm.models); remaining > 0; remaining-- {
 		select {
@@ -140,6 +141,8 @@ func (rm *raceModel) Invoke(req *http.Request) (*http.Response, error) {
 				"error", err,
 			)
 
+			lastFailedIndex = result.index
+
 			if remaining > 1 {
 				RecordFailover(req, rm.models[result.index], err)
 			}
@@ -155,7 +158,13 @@ func (rm *raceModel) Invoke(req *http.Request) (*http.Response, error) {
 		}
 	}
 
-	return nil, errors.Join(allErrors...)
+	if len(allErrors) == 0 {
+		return nil, ErrInvalidResponse
+	}
+	if lastFailedIndex < 0 {
+		return nil, errors.Join(allErrors...)
+	}
+	return nil, wrapFailedCandidate(rm.models[lastFailedIndex], errors.Join(allErrors...))
 }
 
 func (rm *raceModel) Ping(ctx context.Context) (bool, error) {

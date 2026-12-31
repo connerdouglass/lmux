@@ -2,7 +2,7 @@
   "uid": "lmux",
   "title": "lmux",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 4,
   "timezone": "browser",
   "editable": true,
   "graphTooltip": 1,
@@ -19,12 +19,12 @@
         "name": "datasource",
         "type": "datasource",
         "query": "prometheus",
+        "label": "Datasource",
         "current": {
           "selected": true,
           "text": "Prometheus",
           "value": "prometheus"
-        },
-        "label": "Datasource"
+        }
       },
       {
         "name": "model",
@@ -39,13 +39,13 @@
         },
         "includeAll": true,
         "multi": true,
+        "allValue": ".*",
+        "refresh": 1,
         "current": {
           "selected": true,
           "text": "All",
           "value": "$__all"
-        },
-        "allValue": ".*",
-        "refresh": 1
+        }
       },
       {
         "name": "upstream",
@@ -60,17 +60,181 @@
         },
         "includeAll": true,
         "multi": true,
+        "allValue": ".*",
+        "refresh": 1,
         "current": {
           "selected": true,
           "text": "All",
           "value": "$__all"
-        },
-        "allValue": ".*",
-        "refresh": 1
+        }
       }
     ]
   },
   "panels": [
+    {
+      "id": 15,
+      "title": "Failovers (range)",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(lmux_failovers_total{model=~\"$model\"}[$__range]))",
+          "legendFormat": "failovers",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "textMode": "value_and_name",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        }
+      }
+    },
+    {
+      "id": 16,
+      "title": "Requests (range)",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 6,
+        "y": 0
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(lmux_requests_total{model=~\"$model\"}[$__range]))",
+          "legendFormat": "requests",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "textMode": "value_and_name",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        }
+      }
+    },
+    {
+      "id": 17,
+      "title": "Limit rejections (range)",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(lmux_limit_rejections_total{model=~\"$model\",upstream=~\"$upstream\"}[$__range]))",
+          "legendFormat": "rejections",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "textMode": "value_and_name",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        }
+      }
+    },
+    {
+      "id": 18,
+      "title": "Errors (range)",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(lmux_requests_total{model=~\"$model\",status=~\"4xx|5xx|other\"}[$__range]))",
+          "legendFormat": "errors",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "textMode": "value_and_name",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        }
+      }
+    },
     {
       "id": 1,
       "title": "Failovers by upstream",
@@ -80,20 +244,21 @@
         "uid": "${datasource}"
       },
       "gridPos": {
-        "h": 8,
+        "h": 7,
         "w": 12,
         "x": 0,
-        "y": 0
+        "y": 6
       },
       "targets": [
         {
-          "expr": "sum by (from_upstream) (rate(lmux_failovers_total{model=~\"$model\"}[1m]))",
+          "expr": "sum by (from_upstream) (increase(lmux_failovers_total{model=~\"$model\"}[$__rate_interval]))",
           "legendFormat": "{{from_upstream}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
-          }
+          },
+          "interval": "1m"
         }
       ],
       "options": {
@@ -104,12 +269,15 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
+          "unit": "short",
           "custom": {
+            "drawStyle": "bars",
             "stacking": {
               "mode": "none"
             }
-          }
+          },
+          "decimals": 0,
+          "min": 0
         }
       }
     },
@@ -122,20 +290,21 @@
         "uid": "${datasource}"
       },
       "gridPos": {
-        "h": 8,
+        "h": 7,
         "w": 12,
         "x": 12,
-        "y": 0
+        "y": 6
       },
       "targets": [
         {
-          "expr": "sum by (reason) (rate(lmux_failovers_total{model=~\"$model\"}[1m]))",
+          "expr": "sum by (reason) (increase(lmux_failovers_total{model=~\"$model\"}[$__rate_interval]))",
           "legendFormat": "{{reason}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
-          }
+          },
+          "interval": "1m"
         }
       ],
       "options": {
@@ -146,18 +315,103 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
+          "unit": "short",
           "custom": {
+            "drawStyle": "bars",
             "stacking": {
               "mode": "none"
             }
-          }
+          },
+          "decimals": 0,
+          "min": 0
         }
       }
     },
     {
-      "id": 3,
-      "title": "Upstream share (success)",
+      "id": 19,
+      "title": "Requests by model (range)",
+      "type": "bargauge",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 13
+      },
+      "targets": [
+        {
+          "expr": "sum by (model) (increase(lmux_requests_total{model=~\"$model\"}[$__range]))",
+          "legendFormat": "{{model}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        }
+      }
+    },
+    {
+      "id": 20,
+      "title": "Upstream outcomes (range)",
+      "type": "bargauge",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 13
+      },
+      "targets": [
+        {
+          "expr": "sum by (upstream, outcome) (increase(lmux_upstream_requests_total{model=~\"$model\",upstream=~\"$upstream\"}[$__range]))",
+          "legendFormat": "{{upstream}} ({{outcome}})",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        }
+      }
+    },
+    {
+      "id": 8,
+      "title": "Upstream outcomes",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -165,19 +419,20 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 24,
+        "w": 16,
         "x": 0,
-        "y": 8
+        "y": 20
       },
       "targets": [
         {
-          "expr": "sum by (upstream) (rate(lmux_upstream_requests_total{model=~\"$model\", upstream=~\"$upstream\", outcome=\"success\"}[1m]))",
-          "legendFormat": "{{upstream}}",
+          "expr": "sum by (upstream, outcome) (increase(lmux_upstream_requests_total{model=~\"$model\",upstream=~\"$upstream\"}[$__rate_interval]))",
+          "legendFormat": "{{upstream}} ({{outcome}})",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
-          }
+          },
+          "interval": "1m"
         }
       ],
       "options": {
@@ -188,12 +443,61 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
+          "unit": "short",
           "custom": {
+            "drawStyle": "bars",
             "stacking": {
               "mode": "normal"
             }
-          }
+          },
+          "decimals": 0,
+          "min": 0
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "Requests (interval)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 20
+      },
+      "targets": [
+        {
+          "expr": "sum by (model, status) (increase(lmux_requests_total{model=~\"$model\"}[$__rate_interval]))",
+          "legendFormat": "{{model}} ({{status}})",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "interval": "1m"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "decimals": 0,
+          "min": 0
         }
       }
     },
@@ -209,7 +513,7 @@
         "h": 8,
         "w": 6,
         "x": 0,
-        "y": 16
+        "y": 28
       },
       "targets": [
         {
@@ -232,8 +536,8 @@
       }
     },
     {
-      "id": 5,
-      "title": "Request rate",
+      "id": 6,
+      "title": "Client errors (interval)",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -243,17 +547,18 @@
         "h": 8,
         "w": 9,
         "x": 6,
-        "y": 16
+        "y": 28
       },
       "targets": [
         {
-          "expr": "sum by (model, status) (rate(lmux_requests_total{model=~\"$model\"}[1m]))",
+          "expr": "sum by (model) (increase(lmux_requests_total{model=~\"$model\",status=~\"4xx|5xx|other\"}[$__rate_interval]))",
           "legendFormat": "{{model}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
-          }
+          },
+          "interval": "1m"
         }
       ],
       "options": {
@@ -264,18 +569,21 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
+          "unit": "short",
           "custom": {
+            "drawStyle": "bars",
             "stacking": {
               "mode": "none"
             }
-          }
+          },
+          "decimals": 0,
+          "min": 0
         }
       }
     },
     {
-      "id": 6,
-      "title": "Error rate",
+      "id": 13,
+      "title": "Limit rejections (interval)",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -285,17 +593,18 @@
         "h": 8,
         "w": 9,
         "x": 15,
-        "y": 16
+        "y": 28
       },
       "targets": [
         {
-          "expr": "sum by (model) (rate(lmux_requests_total{model=~\"$model\", status=~\"4xx|5xx|other\"}[1m]))",
-          "legendFormat": "{{model}}",
+          "expr": "sum by (upstream) (increase(lmux_limit_rejections_total{model=~\"$model\",upstream=~\"$upstream\"}[$__rate_interval]))",
+          "legendFormat": "{{upstream}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
-          }
+          },
+          "interval": "1m"
         }
       ],
       "options": {
@@ -306,18 +615,21 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
+          "unit": "short",
           "custom": {
+            "drawStyle": "bars",
             "stacking": {
               "mode": "none"
             }
-          }
+          },
+          "decimals": 0,
+          "min": 0
         }
       }
     },
     {
       "id": 7,
-      "title": "Latency p50 / p95 / p99",
+      "title": "End-to-end latency p50/p95/p99",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -327,7 +639,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 24
+        "y": 36
       },
       "targets": [
         {
@@ -368,6 +680,7 @@
         "defaults": {
           "unit": "s",
           "custom": {
+            "drawStyle": "line",
             "stacking": {
               "mode": "none"
             }
@@ -376,8 +689,8 @@
       }
     },
     {
-      "id": 8,
-      "title": "Upstream outcomes",
+      "id": 21,
+      "title": "Time to first token p50/p95/p99",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -387,13 +700,31 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 24
+        "y": 36
       },
       "targets": [
         {
-          "expr": "sum by (upstream, outcome) (rate(lmux_upstream_requests_total{model=~\"$model\", upstream=~\"$upstream\"}[1m]))",
-          "legendFormat": "{{model}}",
+          "expr": "histogram_quantile(0.50, sum by (le, model) (rate(lmux_time_to_first_token_seconds_bucket{model=~\"$model\"}[5m])))",
+          "legendFormat": "p50 {{model}}",
           "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, model) (rate(lmux_time_to_first_token_seconds_bucket{model=~\"$model\"}[5m])))",
+          "legendFormat": "p95 {{model}}",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le, model) (rate(lmux_time_to_first_token_seconds_bucket{model=~\"$model\"}[5m])))",
+          "legendFormat": "p99 {{model}}",
+          "refId": "C",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -408,8 +739,61 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
+          "unit": "s",
           "custom": {
+            "drawStyle": "line",
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": 22,
+      "title": "Upstream time to first token p50/p95",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 44
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum by (le, upstream) (rate(lmux_upstream_time_to_first_token_seconds_bucket{upstream=~\"$upstream\"}[5m])))",
+          "legendFormat": "p50 {{upstream}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, upstream) (rate(lmux_upstream_time_to_first_token_seconds_bucket{upstream=~\"$upstream\"}[5m])))",
+          "legendFormat": "p95 {{upstream}}",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
             "stacking": {
               "mode": "none"
             }
@@ -427,14 +811,14 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 32
+        "w": 6,
+        "x": 12,
+        "y": 44
       },
       "targets": [
         {
-          "expr": "lmux_model_healthy",
-          "legendFormat": "{{model}}",
+          "expr": "lmux_model_healthy{upstream=~\"$upstream\"}",
+          "legendFormat": "{{upstream}} / {{label}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -450,6 +834,13 @@
       },
       "fieldConfig": {
         "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "stacking": {
+              "mode": "none"
+            }
+          },
           "min": 0,
           "max": 1
         }
@@ -465,14 +856,14 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 32
+        "w": 6,
+        "x": 18,
+        "y": 44
       },
       "targets": [
         {
-          "expr": "lmux_model_loaded",
-          "legendFormat": "{{model}}",
+          "expr": "lmux_model_loaded{upstream=~\"$upstream\"}",
+          "legendFormat": "{{upstream}} / {{label}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -488,6 +879,13 @@
       },
       "fieldConfig": {
         "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "stacking": {
+              "mode": "none"
+            }
+          },
           "min": 0,
           "max": 1
         }
@@ -505,7 +903,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 40
+        "y": 52
       },
       "targets": [
         {
@@ -523,6 +921,17 @@
           "displayMode": "list",
           "placement": "bottom"
         }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        }
       }
     },
     {
@@ -537,12 +946,12 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 40
+        "y": 52
       },
       "targets": [
         {
           "expr": "lmux_limit_inflight{upstream=~\"$upstream\"}",
-          "legendFormat": "inflight {{upstream}}/{{upstream_model}}",
+          "legendFormat": "inflight {{upstream}} / {{upstream_model}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -551,7 +960,7 @@
         },
         {
           "expr": "lmux_limit_capacity{upstream=~\"$upstream\"}",
-          "legendFormat": "capacity {{upstream}}/{{upstream_model}}",
+          "legendFormat": "capacity {{upstream}} / {{upstream_model}}",
           "refId": "B",
           "datasource": {
             "type": "prometheus",
@@ -564,85 +973,12 @@
           "displayMode": "list",
           "placement": "bottom"
         }
-      }
-    },
-    {
-      "id": 13,
-      "title": "Limit rejections",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 48
-      },
-      "targets": [
-        {
-          "expr": "sum by (upstream) (rate(lmux_limit_rejections_total{model=~\"$model\"}[1m]))",
-          "legendFormat": "{{upstream}}",
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          }
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "ops",
+          "unit": "short",
           "custom": {
-            "stacking": {
-              "mode": "none"
-            }
-          }
-        }
-      }
-    },
-    {
-      "id": 14,
-      "title": "Time to first byte p95",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 48
-      },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.95, sum by (le, model) (rate(lmux_time_to_first_byte_seconds_bucket{model=~\"$model\"}[5m])))",
-          "legendFormat": "{{model}}",
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          }
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "custom": {
+            "drawStyle": "line",
             "stacking": {
               "mode": "none"
             }

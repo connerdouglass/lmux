@@ -9,9 +9,12 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/connerdouglass/lmux/compiler"
+	"github.com/connerdouglass/lmux/internal/ssemetrics"
 	"github.com/connerdouglass/lmux/logging"
+	"github.com/connerdouglass/lmux/metrics"
 	"github.com/connerdouglass/lmux/routing"
 )
 
@@ -183,6 +186,7 @@ func (m *openaiModel) Invoke(req *http.Request) (*http.Response, error) {
 
 	logger.Debug("forwarding request upstream", "url", outbound.URL.Redacted())
 
+	sentAt := time.Now()
 	res, err := m.client.Do(outbound)
 	if err != nil {
 		logger.Warn("upstream request failed", "error", err)
@@ -205,7 +209,36 @@ func (m *openaiModel) Invoke(req *http.Request) (*http.Response, error) {
 
 	logger.Debug("upstream request succeeded", "status", res.StatusCode)
 	routing.RecordUpstreamAttempt(req, m, nil)
+	res.Header.Set(metrics.ServingUpstreamHeader, m.upstream.Name)
+	res.Body = wrapUpstreamStreamBody(res.Body, res.Header.Get("Content-Type"), sentAt, m.upstream.Name, m.modelName)
 	return res, nil
+}
+
+func wrapUpstreamStreamBody(body io.ReadCloser, contentType string, sentAt time.Time, upstream, upstreamModel string) io.ReadCloser {
+	if body == nil || !strings.HasPrefix(contentType, "text/event-stream") {
+		return body
+	}
+
+	pr, pw := io.Pipe()
+	go func() {
+		defer func() { _ = body.Close() }()
+		recorded := false
+		err := ssemetrics.Forward(pw, body, func() {
+			if recorded {
+				return
+			}
+			recorded = true
+			metrics.UpstreamTimeToFirstToken.WithLabelValues(upstream, upstreamModel).Observe(
+				time.Since(sentAt).Seconds(),
+			)
+		})
+		if err != nil {
+			_ = pw.CloseWithError(err)
+			return
+		}
+		_ = pw.Close()
+	}()
+	return pr
 }
 
 func (m *openaiModel) rewriteRequest(req *http.Request) error {
