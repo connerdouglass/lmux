@@ -77,7 +77,10 @@ func TestLimitRegistryMaxDecreaseBlocksUntilDrain(t *testing.T) {
 	id := LimitIdentity{PublicModel: "a", Path: "0", Upstream: "u", UpstreamModel: "local"}
 
 	wrapper := Limit(inner, 2, WithLimitRegistry(registry), WithLimitIdentity(id)).(*limitModel)
-	if !wrapper.tryAcquire() || !wrapper.tryAcquire() {
+	if !wrapper.tryAcquire() {
+		t.Fatal("acquire one")
+	}
+	if !wrapper.tryAcquire() {
 		t.Fatal("acquire two")
 	}
 
