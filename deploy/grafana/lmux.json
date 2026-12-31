@@ -987,7 +987,7 @@
       }
     },
     {
-      "id": 13,
+      "id": 99,
       "title": "Configuration reloads",
       "type": "timeseries",
       "datasource": {
