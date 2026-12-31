@@ -2,7 +2,7 @@
   "uid": "lmux",
   "title": "lmux",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "timezone": "browser",
   "editable": true,
   "graphTooltip": 1,
@@ -22,7 +22,7 @@
         "current": {
           "selected": true,
           "text": "Prometheus",
-          "value": "Prometheus"
+          "value": "prometheus"
         },
         "label": "Datasource"
       },
@@ -43,7 +43,9 @@
           "selected": true,
           "text": "All",
           "value": "$__all"
-        }
+        },
+        "allValue": ".*",
+        "refresh": 1
       },
       {
         "name": "upstream",
@@ -62,18 +64,26 @@
           "selected": true,
           "text": "All",
           "value": "$__all"
-        }
+        },
+        "allValue": ".*",
+        "refresh": 1
       }
     ]
   },
   "panels": [
     {
       "id": 1,
-      "title": "Failovers",
+      "title": "Failovers by upstream",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
       },
       "targets": [
         {
@@ -86,31 +96,78 @@
           }
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops"
-        }
-      },
       "options": {
         "legend": {
           "displayMode": "list",
           "placement": "bottom"
         }
       },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 0
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "custom": {
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        }
       }
     },
     {
       "id": 2,
+      "title": "Failovers by reason",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "expr": "sum by (reason) (rate(lmux_failovers_total{model=~\"$model\"}[1m]))",
+          "legendFormat": "{{reason}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "custom": {
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": 3,
       "title": "Upstream share (success)",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 8
       },
       "targets": [
         {
@@ -123,6 +180,12 @@
           }
         }
       ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
       "fieldConfig": {
         "defaults": {
           "unit": "ops",
@@ -132,27 +195,21 @@
             }
           }
         }
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        }
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 0
       }
     },
     {
-      "id": 3,
+      "id": 4,
       "title": "Build",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 16
       },
       "targets": [
         {
@@ -172,26 +229,26 @@
           ]
         },
         "textMode": "name"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 8
       }
     },
     {
-      "id": 4,
+      "id": 5,
       "title": "Request rate",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
+      "gridPos": {
+        "h": 8,
+        "w": 9,
+        "x": 6,
+        "y": 16
+      },
       "targets": [
         {
           "expr": "sum by (model, status) (rate(lmux_requests_total{model=~\"$model\"}[1m]))",
-          "legendFormat": "{{model}} {{status}}",
+          "legendFormat": "{{model}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -199,25 +256,36 @@
           }
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops"
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
         }
       },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 8
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "custom": {
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        }
       }
     },
     {
-      "id": 5,
+      "id": 6,
       "title": "Error rate",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 9,
+        "x": 15,
+        "y": 16
       },
       "targets": [
         {
@@ -230,25 +298,36 @@
           }
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops"
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
         }
       },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 8
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "custom": {
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        }
       }
     },
     {
-      "id": 6,
+      "id": 7,
       "title": "Latency p50 / p95 / p99",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
       },
       "targets": [
         {
@@ -279,30 +358,41 @@
           }
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s"
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
         }
       },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 16
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        }
       }
     },
     {
-      "id": 7,
+      "id": 8,
       "title": "Upstream outcomes",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
       "targets": [
         {
           "expr": "sum by (upstream, outcome) (rate(lmux_upstream_requests_total{model=~\"$model\", upstream=~\"$upstream\"}[1m]))",
-          "legendFormat": "{{upstream}} {{outcome}}",
+          "legendFormat": "{{model}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -310,30 +400,41 @@
           }
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops"
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
         }
       },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 16
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "custom": {
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        }
       }
     },
     {
-      "id": 8,
+      "id": 9,
       "title": "Healthy",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
       "targets": [
         {
           "expr": "lmux_model_healthy",
-          "legendFormat": "{{label}}",
+          "legendFormat": "{{model}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -341,31 +442,37 @@
           }
         }
       ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
       "fieldConfig": {
         "defaults": {
           "min": 0,
           "max": 1
         }
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 24
       }
     },
     {
-      "id": 9,
+      "id": 10,
       "title": "Loaded",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
       "targets": [
         {
           "expr": "lmux_model_loaded",
-          "legendFormat": "{{label}}",
+          "legendFormat": "{{model}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -373,26 +480,32 @@
           }
         }
       ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      },
       "fieldConfig": {
         "defaults": {
           "min": 0,
           "max": 1
         }
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 24
       }
     },
     {
-      "id": 10,
+      "id": 11,
       "title": "In-flight requests",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 40
       },
       "targets": [
         {
@@ -405,20 +518,26 @@
           }
         }
       ],
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 32
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
       }
     },
     {
-      "id": 11,
+      "id": 12,
       "title": "Limit usage",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 40
       },
       "targets": [
         {
@@ -440,20 +559,26 @@
           }
         }
       ],
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 32
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
       }
     },
     {
-      "id": 12,
+      "id": 13,
       "title": "Limit rejections",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 48
       },
       "targets": [
         {
@@ -466,25 +591,36 @@
           }
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops"
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
         }
       },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 40
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "custom": {
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        }
       }
     },
     {
-      "id": 13,
+      "id": 14,
       "title": "Time to first byte p95",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 48
       },
       "targets": [
         {
@@ -497,16 +633,21 @@
           }
         }
       ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s"
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
         }
       },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 40
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        }
       }
     }
   ]
