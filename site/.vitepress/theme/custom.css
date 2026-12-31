@@ -21,21 +21,16 @@
   margin-right: 0;
 }
 
-.VPHero .hero-wordmark.name {
-  display: block;
-  padding: 0;
-  background: none;
-  -webkit-text-fill-color: unset;
-  color: inherit;
-  font-size: unset;
-  line-height: 0;
+.VPHero .hero-wordmark {
+  width: fit-content;
   max-width: min(280px, 100%);
-  margin-bottom: 0.35rem;
+  line-height: 0;
+  margin: 0 0 1rem;
 }
 
 .VPHero .hero-wordmark .hero-logo {
   display: block;
-  width: 100%;
+  width: min(260px, 100%);
   height: auto;
   max-height: 5.5rem;
 }
@@ -173,9 +168,13 @@ html:not(.dark) .hero-config-wrap.vp-code pre.shiki {
     max-width: none;
   }
 
-  .VPHome .VPHero.has-image .hero-wordmark.name {
+  .VPHome .VPHero.has-image .hero-wordmark {
     margin-left: 0;
     margin-right: auto;
+  }
+
+  .VPHome .VPHero.has-image .actions {
+    margin-left: 0;
   }
 }
 
@@ -191,6 +190,9 @@ html:not(.dark) .hero-config-wrap.vp-code pre.shiki {
   }
 
   .VPHome .VPHero.has-image .main {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     order: 1 !important;
     width: 100% !important;
     max-width: none !important;
@@ -228,6 +230,7 @@ html:not(.dark) .hero-config-wrap.vp-code pre.shiki {
     align-items: center;
   }
 
+  .VPHome .VPHero.has-image .hero-wordmark,
   .VPHome .VPHero.has-image .name,
   .VPHome .VPHero.has-image .text,
   .VPHome .VPHero.has-image .tagline {
@@ -255,12 +258,8 @@ html:not(.dark) .hero-config-wrap.vp-code pre.shiki {
 }
 
 @media (max-width: 767px) {
-  .VPHero .name {
+  .VPHero .name:not(.hero-wordmark) {
     font-size: 2.25rem;
-  }
-
-  .VPHero .text {
-    font-size: 1.25rem;
   }
 
   .hero-config-wrap pre.shiki {

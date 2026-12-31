@@ -20,7 +20,7 @@
 
 </div>
 
-When your gaming PC, MacBook, or homelab node goes offline or is busy loading a model, client apps should not have to change endpoints or model names. lmux is an OpenAI-compatible HTTP proxy you configure with short routing expressions instead of imperative proxy rules—try local inference first, fall back to another machine or a cloud API, balance across GPUs, or skip nodes that are still cold. It is a programmable alternative to tools such as [LiteLLM](https://github.com/BerriAI/litellm), not a feature-for-feature replacement.
+When your gaming PC, MacBook, or homelab node goes offline or is busy loading a model, your apps should keep one endpoint and model name. lmux is an OpenAI-compatible HTTP proxy with a short declarative routing language—try local inference first, fall back to another machine or a cloud API, and skip nodes that are still cold. It is a programmable alternative to tools such as [LiteLLM](https://github.com/BerriAI/litellm), not a feature-for-feature replacement.
 
 ```conf
 upstream ollama {
@@ -43,13 +43,18 @@ Clients call lmux like any OpenAI API: one stable model name (`assistant` above)
 
 ### Quick start
 
-Save the config above as `lmux.conf`, validate and run with Docker, then send a request:
+Save the config above as `lmux.conf`, validate and run with Docker (Docker Desktop on macOS/Windows is assumed), then send a request. On Linux with Ollama bound to localhost only, see **[Getting started](https://lmux.sh/getting-started)** for networking.
 
 ```sh
+export OPENAI_API_KEY=sk-...   # optional cloud fallback in the config above
+
 docker run --rm -v "$PWD/lmux.conf:/lmux.conf:ro" \
+  -e OPENAI_API_KEY \
   ghcr.io/connerdouglass/lmux:latest validate
 
 docker run --rm -p 9991:9991 -v "$PWD/lmux.conf:/lmux.conf:ro" \
+  -e OPENAI_API_KEY \
+  --add-host=host.docker.internal:host-gateway \
   ghcr.io/connerdouglass/lmux:latest
 
 curl -s http://127.0.0.1:9991/v1/chat/completions \
@@ -57,7 +62,7 @@ curl -s http://127.0.0.1:9991/v1/chat/completions \
   -d '{"model":"assistant","messages":[{"role":"user","content":"Hello"}]}'
 ```
 
-For native binaries, Docker networking on Linux when Ollama listens on localhost only, and your first successful request, see **[Getting started](https://lmux.sh/getting-started)**. Homelab routing patterns (local/cloud fallback, multi-GPU, `loaded`, `classify`) are in the **[Inference routing cookbook](https://lmux.sh/cookbook)**.
+For native binaries and homelab routing patterns (local/cloud fallback, multi-GPU, `loaded`, `classify`), see **[Getting started](https://lmux.sh/getting-started)** and the **[Inference routing cookbook](https://lmux.sh/cookbook)**.
 
 ## Documentation
 
