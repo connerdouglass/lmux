@@ -1,4 +1,5 @@
 @import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap");
+@import url("https://cdn.jsdelivr.net/npm/geist@1.3.1/dist/fonts/geist-sans/style.css");
 
 :root {
   --vp-nav-logo-height: 30px;
@@ -47,6 +48,18 @@ html:not(.dark) .VPHero .hero-wordmark .hero-logo.dark {
   font-size: 1.125rem;
   line-height: 1.65;
   max-width: 42rem;
+}
+
+.VPHero .hero-kicker {
+  margin: 0.75rem 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--vp-c-text-2);
+  max-width: 42rem;
+}
+
+.VPHome .VPHero.has-image .hero-kicker {
+  margin-bottom: 1.5rem;
 }
 
 .github-only {
@@ -122,7 +135,13 @@ html:not(.dark) .hero-config-wrap.vp-code pre.shiki {
   }
 
   .hero-config-wrap pre.shiki {
-    padding: 1.15rem 1.35rem;
+    padding: 1.15rem 1.45rem;
+  }
+}
+
+@media (min-width: 1400px) {
+  .hero-config-wrap pre.shiki {
+    padding: 1.15rem 1.55rem 1.15rem 1.45rem;
   }
 }
 
@@ -175,6 +194,11 @@ html:not(.dark) .hero-config-wrap.vp-code pre.shiki {
 
   .VPHome .VPHero.has-image .actions {
     margin-left: 0;
+  }
+
+  .VPHome .VPHero.has-image .hero-kicker {
+    margin-left: 0;
+    margin-right: auto;
   }
 }
 
@@ -233,7 +257,8 @@ html:not(.dark) .hero-config-wrap.vp-code pre.shiki {
   .VPHome .VPHero.has-image .hero-wordmark,
   .VPHome .VPHero.has-image .name,
   .VPHome .VPHero.has-image .text,
-  .VPHome .VPHero.has-image .tagline {
+  .VPHome .VPHero.has-image .tagline,
+  .VPHome .VPHero.has-image .hero-kicker {
     margin-left: auto !important;
     margin-right: auto !important;
   }
@@ -287,4 +312,115 @@ body.vp-home {
   width: 24px;
   height: 24px;
   color: var(--vp-c-brand-1);
+}
+
+.home-section-title {
+  font-family: "Geist", var(--vp-font-family-base);
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-align: center;
+  margin: 0 0 1.75rem;
+  color: var(--vp-c-text-1);
+}
+
+.home-architecture {
+  padding: 8px 24px 40px;
+  max-width: min(1152px, calc(100vw - 48px));
+  margin: 0 auto;
+}
+
+.home-architecture__frame {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 12px;
+  border: 1px solid var(--vp-c-divider);
+  background: var(--vp-c-bg-soft);
+  padding: 12px;
+  box-sizing: border-box;
+}
+
+.home-architecture__frame img {
+  display: block;
+  width: 100%;
+  min-width: min(100%, 720px);
+  height: auto;
+  margin: 0 auto;
+}
+
+.home-architecture__caption {
+  margin: 1rem 0 0;
+  text-align: center;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--vp-c-text-2);
+  max-width: 42rem;
+  margin-inline: auto;
+}
+
+@media (min-width: 768px) {
+  .home-architecture {
+    padding: 16px 48px 48px;
+  }
+
+  .home-architecture__frame img {
+    min-width: 0;
+  }
+}
+
+.home-audiences {
+  padding: 24px 24px 56px;
+  max-width: min(1152px, calc(100vw - 48px));
+  margin: 0 auto;
+}
+
+.home-audiences__grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 640px) {
+  .home-audiences__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.home-audience-card {
+  display: block;
+  padding: 1.25rem 1.35rem;
+  border-radius: 12px;
+  border: 1px solid var(--vp-c-divider);
+  background: var(--vp-c-bg-soft);
+  text-decoration: none;
+  color: inherit;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+
+.home-audience-card:hover {
+  border-color: var(--vp-c-brand-1);
+  box-shadow: var(--vp-shadow-1);
+}
+
+.home-audience-card h3 {
+  font-family: "Geist", var(--vp-font-family-base);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 0 0 0.65rem;
+  color: var(--vp-c-text-1);
+}
+
+.home-audience-card p {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--vp-c-text-2);
+}
+
+.home-audience-card code {
+  font-size: 0.85em;
 }

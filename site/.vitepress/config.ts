@@ -20,7 +20,7 @@ function pageUrl(relativePath: string): string {
 export default defineConfig({
   title: "lmux",
   description:
-    "A programmable LLM gateway for local and cloud inference.",
+    "lmux is a programmable LLM gateway. Route inference across your GPUs, local machines and cloud providers with a programmable configuration language.",
   lang: "en-US",
   srcDir: "../docs",
   cleanUrls: true,
@@ -71,11 +71,11 @@ export default defineConfig({
     const description =
       typeof pageData.frontmatter.description === "string"
         ? pageData.frontmatter.description
-        : "A programmable LLM gateway for local and cloud inference.";
+        : "lmux is a programmable LLM gateway. Route inference across your GPUs, local machines and cloud providers.";
     const url = pageUrl(pageData.relativePath);
     const ogTitle =
       pageData.relativePath === "index.md"
-        ? "lmux — programmable LLM gateway"
+        ? "lmux — Your AI infrastructure. One endpoint."
         : `${title} | lmux`;
 
     const head: HeadConfig[] = [
