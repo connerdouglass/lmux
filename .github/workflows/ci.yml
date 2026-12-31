@@ -101,7 +101,6 @@ jobs:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: "0"
-        env:
           COMMIT: ${{ github.sha }}
         run: go build -trimpath -ldflags="$(COMMIT="${{ github.sha }}" ./scripts/build-ldflags.sh)" -o /dev/null ./cmd
 
