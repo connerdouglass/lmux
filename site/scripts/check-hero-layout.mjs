@@ -1,14 +1,16 @@
-import { spawn } from "node:child_process";
+import { execSync, spawn } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const siteDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const baseUrl = "http://127.0.0.1:4173";
+const previewPort = 43173;
+const baseUrl = `http://127.0.0.1:${previewPort}`;
 const widths = [375, 768, 960, 1100, 1280, 1440];
-const STACK_MAX = 1199;
 const SIDE_BY_SIDE_MIN = 1200;
 const CENTER_TOLERANCE_PX = 3;
+const LEFT_ALIGN_TOLERANCE_PX = 3;
+const DESKTOP_HEADLINE_MIN_PX = 40;
 
 function overlapsXY(a, b, gap = 0) {
   const x = a.right + gap > b.left && b.right + gap > a.left;
@@ -20,7 +22,7 @@ function centerX(box) {
   return (box.left + box.right) / 2;
 }
 
-async function waitForServer(ms = 15000) {
+async function waitForServer(ms = 30000) {
   const start = Date.now();
   while (Date.now() - start < ms) {
     try {
@@ -34,9 +36,19 @@ async function waitForServer(ms = 15000) {
   throw new Error("preview server did not start");
 }
 
+try {
+  execSync("pkill -f 'vitepress preview' || true", {
+    shell: "/bin/bash",
+    stdio: "ignore",
+  });
+} catch {
+  /* none running */
+}
+await new Promise((r) => setTimeout(r, 500));
+
 const preview = spawn(
   "npm",
-  ["run", "preview", "--", "--host", "127.0.0.1", "--port", "4173"],
+  ["run", "preview", "--", "--host", "127.0.0.1", "--port", String(previewPort)],
   { cwd: siteDir, stdio: "ignore" },
 );
 
@@ -51,7 +63,8 @@ try {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(baseUrl + "/");
     await page.waitForSelector(".VPHomeHero .hero-config-wrap pre");
-    await page.waitForTimeout(300);
+    await page.waitForSelector(".VPHomeHero .heading .text");
+    await page.waitForTimeout(500);
 
     const scroll = await page.evaluate(() => ({
       doc: document.documentElement.scrollWidth,
@@ -74,22 +87,55 @@ try {
       const wrap = document.querySelector(".VPHomeHero .hero-config-wrap");
       const preAlign = pre ? getComputedStyle(pre).textAlign : "";
       const wrapAlign = wrap ? getComputedStyle(wrap).textAlign : "";
+      const headline = document.querySelector(".VPHomeHero .heading .text");
+      const headlineFontSize = headline
+        ? parseFloat(getComputedStyle(headline).fontSize)
+        : 0;
+      const logoImg = [
+        ...document.querySelectorAll(".VPHomeHero .hero-wordmark .hero-logo"),
+      ].find((el) => getComputedStyle(el).display !== "none");
+      const actionsRow =
+        document.querySelector(".VPHomeHero .actions .action") ??
+        document.querySelector(".VPHomeHero .actions");
       return {
+        main: rect(".VPHomeHero .main"),
         heading: rect(".VPHomeHero .heading"),
-        name: rect(".VPHomeHero .name"),
+        wordmark: logoImg ? (() => {
+          const r = logoImg.getBoundingClientRect();
+          return { top: r.top, left: r.left, right: r.right, bottom: r.bottom };
+        })() : null,
+        headline: rect(".VPHomeHero .heading .text"),
+        headlineFontSize,
         tagline: rect(".VPHomeHero .tagline"),
         card: rect(".VPHomeHero .hero-config-wrap pre"),
-        actions: rect(".VPHomeHero .actions"),
+        actions: actionsRow ? rect(".VPHomeHero .actions") : null,
         preAlign,
         wrapAlign,
       };
     });
 
-    const { heading, name, tagline, card, actions, preAlign, wrapAlign } = data;
+    const {
+      main,
+      heading,
+      wordmark,
+      headline,
+      headlineFontSize,
+      tagline,
+      card,
+      actions,
+      preAlign,
+      wrapAlign,
+    } = data;
 
-    if (!card || !heading) {
+    if (!card || !heading || !wordmark || !headline || !main) {
       errors.push(`${width}px: missing hero elements`);
       continue;
+    }
+
+    if (width >= 960 && headlineFontSize < DESKTOP_HEADLINE_MIN_PX) {
+      errors.push(
+        `${width}px: headline font-size ${headlineFontSize}px, expected >= ${DESKTOP_HEADLINE_MIN_PX}px`,
+      );
     }
 
     for (const [label, align] of [
@@ -108,13 +154,26 @@ try {
       errors.push(`${width}px: heading overlaps config card`);
     }
 
-    const sideBySide = card.left >= heading.right + 16;
+    const sideBySide = card.left >= main.right + 16;
 
     if (width >= SIDE_BY_SIDE_MIN) {
       if (!sideBySide) {
         errors.push(
-          `${width}px: expected text and config card side-by-side (card left ${Math.round(card.left)}, heading right ${Math.round(heading.right)})`,
+          `${width}px: expected text and config card side-by-side (card left ${Math.round(card.left)}, main right ${Math.round(main.right)})`,
         );
+      }
+
+      const lefts = [wordmark.left, headline.left, actions?.left].filter(
+        (v) => v !== undefined,
+      );
+      if (lefts.length >= 2) {
+        const minL = Math.min(...lefts);
+        const maxL = Math.max(...lefts);
+        if (maxL - minL > LEFT_ALIGN_TOLERANCE_PX) {
+          errors.push(
+            `${width}px: logo/headline/buttons left edges misaligned (spread ${(maxL - minL).toFixed(1)}px)`,
+          );
+        }
       }
     } else {
       if (actions && card.top < actions.bottom - 4) {
@@ -124,14 +183,13 @@ try {
         errors.push(`${width}px: columns should stack, not sit side-by-side`);
       }
 
-      const titleBlock = name ?? heading;
-      const centers = [titleBlock, tagline, actions].filter(Boolean).map(centerX);
+      const centers = [wordmark, headline, actions].filter(Boolean).map(centerX);
       if (centers.length >= 2) {
         const minC = Math.min(...centers);
         const maxC = Math.max(...centers);
         if (maxC - minC > CENTER_TOLERANCE_PX) {
           errors.push(
-            `${width}px: hero text block misaligned (center spread ${(maxC - minC).toFixed(1)}px)`,
+            `${width}px: logo/headline/buttons misaligned (center spread ${(maxC - minC).toFixed(1)}px)`,
           );
         }
       }
