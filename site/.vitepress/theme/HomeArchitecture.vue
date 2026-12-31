@@ -17,7 +17,7 @@ const mobileSrc = computed(() =>
       <h2 id="home-architecture-heading" class="home-section-title">Architecture</h2>
       <div class="home-architecture__frame">
         <picture>
-          <source media="(min-width: 640px)" :srcset="desktopSrc" />
+          <source media="(min-width: 768px)" :srcset="desktopSrc" />
           <img
             class="home-architecture__img"
             :src="mobileSrc"
