@@ -61,7 +61,10 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: go build -trimpath -o lmux ./cmd
+      - name: Build
+        env:
+          COMMIT: ${{ github.sha }}
+        run: go build -trimpath -ldflags="$(COMMIT="${{ github.sha }}" ./scripts/build-ldflags.sh)" -o lmux ./cmd
 
   cross:
     name: Cross-build (${{ matrix.id }})
@@ -98,7 +101,8 @@ jobs:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: "0"
-        run: go build -trimpath -ldflags="-s -w" -o /dev/null ./cmd
+          COMMIT: ${{ github.sha }}
+        run: go build -trimpath -ldflags="$(COMMIT="${{ github.sha }}" ./scripts/build-ldflags.sh)" -o /dev/null ./cmd
 
   docker:
     name: Docker
@@ -112,6 +116,8 @@ jobs:
           push: false
           platforms: linux/amd64,linux/arm64
           tags: lmux:ci
+          build-args: |
+            COMMIT=${{ github.sha }}
 
   docs-site:
     name: Documentation site

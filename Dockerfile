@@ -8,8 +8,11 @@ RUN go mod download
 
 COPY . .
 ARG TARGETOS TARGETARCH
+ARG VERSION=dev
+ARG COMMIT=unknown
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
-    go build -trimpath -ldflags="-s -w" -o /out/lmux ./cmd
+    VERSION="${VERSION}" COMMIT="${COMMIT}" \
+    go build -trimpath -ldflags="$(VERSION="${VERSION}" COMMIT="${COMMIT}" ./scripts/build-ldflags.sh)" -o /out/lmux ./cmd
 
 FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=build /out/lmux /lmux

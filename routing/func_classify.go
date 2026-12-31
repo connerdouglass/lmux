@@ -48,7 +48,11 @@ func (cm *classifyModel) Invoke(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 
-	return chosen.Invoke(req)
+	res, err := chosen.Invoke(req)
+	if err != nil {
+		return nil, wrapFailedCandidate(chosen, err)
+	}
+	return res, nil
 }
 
 func (cm *classifyModel) Ping(ctx context.Context) (bool, error) {

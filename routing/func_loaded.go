@@ -46,6 +46,9 @@ func (lm *loadedModel) Invoke(req *http.Request) (*http.Response, error) {
 				"model", model.Label(),
 				"error", err,
 			)
+			if i < len(lm.models)-1 {
+				RecordFailover(req, model, err)
+			}
 			allErrors = append(allErrors, fmt.Errorf(
 				"%s: %w",
 				model.Label(),
@@ -53,6 +56,8 @@ func (lm *loadedModel) Invoke(req *http.Request) (*http.Response, error) {
 			))
 			continue
 		}
+
+		SetModelLoadedGauge(model, loaded)
 
 		if !loaded {
 			logger.Debug("skipping unloaded model",
