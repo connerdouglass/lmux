@@ -51,7 +51,7 @@ func Limit(model Model, max int, opts ...LimitOption) Model {
 				id.Upstream = upstream
 				id.UpstreamModel = upstreamModel
 			}
-			lm.slot = lm.registry.Slot(id, lm.max)
+			lm.slot = lm.registry.StageCapacity(id, lm.max)
 		} else {
 			slot := &LimitSlot{}
 			slot.max.Store(lm.max)
@@ -86,11 +86,33 @@ func (lm *limitModel) InnerForMetrics() Model {
 func (lm *limitModel) Startup(ctx context.Context) error {
 	var err error
 	lm.startup.Do(func() {
-		upstream, upstreamModel := UpstreamLabels(lm.model)
-		metrics.LimitCapacity.WithLabelValues(upstream, upstreamModel).Set(float64(lm.slot.Max()))
+		if slot := lm.ensureSlot(); slot != nil {
+			upstream, upstreamModel := UpstreamLabels(lm.model)
+			metrics.LimitCapacity.WithLabelValues(upstream, upstreamModel).Set(float64(slot.Max()))
+		}
 		err = lm.model.Startup(ctx)
 	})
 	return err
+}
+
+func (lm *limitModel) ensureSlot() *LimitSlot {
+	if lm.slot != nil {
+		return lm.slot
+	}
+	if lm.registry == nil {
+		return nil
+	}
+	lm.slot = lm.registry.Slot(lm.identity)
+	return lm.slot
+}
+
+func (lm *limitModel) syncInflightGauge(slot *LimitSlot) {
+	if slot == nil {
+		return
+	}
+	upstream, upstreamModel := UpstreamLabels(lm.model)
+	metrics.LimitInflight.WithLabelValues(upstream, upstreamModel).
+		Set(float64(slot.inFlight.Load()))
 }
 
 func (lm *limitModel) Invoke(req *http.Request) (*http.Response, error) {
@@ -100,10 +122,16 @@ func (lm *limitModel) Invoke(req *http.Request) (*http.Response, error) {
 		return nil, ErrConcurrencyLimit
 	}
 
+	slot := lm.ensureSlot()
 	release := releaseOnce(func() {
-		lm.slot.inFlight.Add(-1)
-		upstream, upstreamModel := UpstreamLabels(lm.model)
-		metrics.LimitInflight.WithLabelValues(upstream, upstreamModel).Dec()
+		if slot == nil {
+			return
+		}
+		slot.inFlight.Add(-1)
+		lm.syncInflightGauge(slot)
+		if lm.registry != nil {
+			lm.registry.AfterRelease(lm.identity)
+		}
 	})
 
 	handOff := false
@@ -128,15 +156,17 @@ func (lm *limitModel) Invoke(req *http.Request) (*http.Response, error) {
 }
 
 func (lm *limitModel) tryAcquire() bool {
-	slot := lm.slot
+	slot := lm.ensureSlot()
+	if slot == nil {
+		return false
+	}
 	for {
 		current := slot.inFlight.Load()
 		if current >= slot.Max() {
 			return false
 		}
 		if slot.inFlight.CompareAndSwap(current, current+1) {
-			upstream, upstreamModel := UpstreamLabels(lm.model)
-			metrics.LimitInflight.WithLabelValues(upstream, upstreamModel).Inc()
+			lm.syncInflightGauge(slot)
 			return true
 		}
 	}
@@ -152,7 +182,11 @@ func (lm *limitModel) Loaded(ctx context.Context) (bool, error) {
 
 // InFlight returns the number of active slots (for tests).
 func (lm *limitModel) InFlight() int {
-	return int(lm.slot.inFlight.Load())
+	slot := lm.ensureSlot()
+	if slot == nil {
+		return 0
+	}
+	return int(slot.inFlight.Load())
 }
 
 // LimitSlotForTests returns the shared slot for a limit() wrapper (tests only).
