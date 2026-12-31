@@ -1,6 +1,13 @@
 package routing
 
-import "strconv"
+import (
+	"strconv"
+
+	"github.com/connerdouglass/lmux/metrics"
+)
+
+var modelProbeLabelNames = []string{"upstream", "label"}
+var limitProbeLabelNames = []string{"upstream", "upstream_model"}
 
 // ActiveMetricLabels lists label sets that should exist after a reload.
 type ActiveMetricLabels struct {
@@ -40,15 +47,23 @@ func collectModelMetricLabels(
 	}
 	seen[model] = struct{}{}
 
-	upstream, label := modelProbeMetricLabels(model)
-	if upstream != MetricsNoUpstream {
-		active.ModelHealthy[joinLabels(upstream, label)] = struct{}{}
-		active.ModelLoaded[joinLabels(upstream, label)] = struct{}{}
+	if _, ok := model.(*healthyModel); ok {
+		upstream, label := modelProbeMetricLabels(model)
+		if upstream != MetricsNoUpstream {
+			recordProbeLabels(active.ModelHealthy, upstream, label)
+		}
+	}
+
+	if _, ok := model.(*loadedModel); ok {
+		upstream, label := modelProbeMetricLabels(model)
+		if upstream != MetricsNoUpstream {
+			recordProbeLabels(active.ModelLoaded, upstream, label)
+		}
 	}
 
 	if lm, ok := model.(*limitModel); ok {
 		up, upModel := UpstreamLabels(lm.model)
-		active.Limit[joinLabels(up, upModel)] = struct{}{}
+		recordLimitLabels(active.Limit, up, upModel)
 	}
 
 	if c, ok := model.(childModels); ok {
@@ -58,25 +73,18 @@ func collectModelMetricLabels(
 	}
 }
 
-func joinLabels(parts ...string) string {
-	out := ""
-	for i, part := range parts {
-		if i > 0 {
-			out += "\x00"
-		}
-		out += part
-	}
-	return out
+func recordProbeLabels(active map[string]struct{}, upstream, label string) {
+	active[metrics.LabelSetKey(map[string]string{
+		"upstream": upstream,
+		"label":    label,
+	})] = struct{}{}
 }
 
-// LimitLabelKey returns the limit gauge key for upstream labels.
-func LimitLabelKey(upstream, upstreamModel string) string {
-	return joinLabels(upstream, upstreamModel)
-}
-
-// PublicModelLabel returns a stable map key for pruning.
-func PublicModelLabel(model string) string {
-	return model
+func recordLimitLabels(active map[string]struct{}, upstream, upstreamModel string) {
+	active[metrics.LabelSetKey(map[string]string{
+		"upstream":       upstream,
+		"upstream_model": upstreamModel,
+	})] = struct{}{}
 }
 
 // HashGeneration returns a short hash label for metrics.

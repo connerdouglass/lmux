@@ -5,62 +5,42 @@ import (
 	dto "github.com/prometheus/client_model/go"
 )
 
-// PruneGaugeVec removes label sets not present in active from vec.
-func PruneGaugeVec(vec *prometheus.GaugeVec, active map[string]struct{}, key func([]string) string) {
-	keep := func(labels []string) bool {
-		_, ok := active[key(labels)]
-		return ok
-	}
-	pruneCollector(vec, keep)
+// PruneGaugeVec removes gauge series whose labels are not listed in active.
+// active keys must come from metrics.LabelSetKey.
+func PruneGaugeVec(vec *prometheus.GaugeVec, labelNames []string, active map[string]struct{}) {
+	pruneVec(vec, labelNames, active)
 }
 
-// PruneCounterVec removes label sets not present in active from vec.
-func PruneCounterVec(vec *prometheus.CounterVec, active map[string]struct{}, key func([]string) string) {
-	keep := func(labels []string) bool {
-		_, ok := active[key(labels)]
-		return ok
-	}
-	pruneCollector(vec, keep)
+// PruneCounterVec removes counter series whose labels are not listed in active.
+func PruneCounterVec(vec *prometheus.CounterVec, labelNames []string, active map[string]struct{}) {
+	pruneVec(vec, labelNames, active)
 }
 
-func pruneCollector(vec prometheus.Collector, keep func([]string) bool) {
+func pruneVec(vec prometheus.Collector, labelNames []string, active map[string]struct{}) {
+	if active == nil {
+		active = map[string]struct{}{}
+	}
+
 	metricChan := make(chan prometheus.Metric, 64)
 	go func() {
 		vec.Collect(metricChan)
 		close(metricChan)
 	}()
 
-	var toDelete [][]string
 	for m := range metricChan {
 		var dtoMetric dto.Metric
 		if err := m.Write(&dtoMetric); err != nil {
 			continue
 		}
-		labels := metricLabelValues(&dtoMetric)
-		if !keep(labels) {
-			toDelete = append(toDelete, labels)
+		labelMap := MetricLabelMap(&dtoMetric, labelNames)
+		if _, ok := active[LabelSetKey(labelMap)]; ok {
+			continue
+		}
+		switch v := vec.(type) {
+		case *prometheus.GaugeVec:
+			v.Delete(labelMap)
+		case *prometheus.CounterVec:
+			v.Delete(labelMap)
 		}
 	}
-
-	switch v := vec.(type) {
-	case *prometheus.GaugeVec:
-		for _, labels := range toDelete {
-			v.DeleteLabelValues(labels...)
-		}
-	case *prometheus.CounterVec:
-		for _, labels := range toDelete {
-			v.DeleteLabelValues(labels...)
-		}
-	}
-}
-
-func metricLabelValues(m *dto.Metric) []string {
-	if m == nil || m.Label == nil {
-		return nil
-	}
-	out := make([]string, len(m.Label))
-	for i, lp := range m.Label {
-		out[i] = lp.GetValue()
-	}
-	return out
 }

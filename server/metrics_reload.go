@@ -6,51 +6,24 @@ import (
 )
 
 func prunePublicModelGauges(active map[string]struct{}) {
-	metrics.PruneGaugeVec(metrics.InflightRequests, active, func(labels []string) string {
-		if len(labels) == 0 {
-			return ""
-		}
-		return labels[0]
-	})
+	metrics.PruneGaugeVec(metrics.InflightRequests, []string{"model"}, active)
 }
 
 func pruneModelGauges(active routing.ActiveMetricLabels) {
-	metrics.PruneGaugeVec(metrics.ModelHealthy, active.ModelHealthy, func(labels []string) string {
-		return joinMetricKey(labels...)
-	})
-	metrics.PruneGaugeVec(metrics.ModelLoaded, active.ModelLoaded, func(labels []string) string {
-		return joinMetricKey(labels...)
-	})
+	metrics.PruneGaugeVec(metrics.ModelHealthy, []string{"upstream", "label"}, active.ModelHealthy)
+	metrics.PruneGaugeVec(metrics.ModelLoaded, []string{"upstream", "label"}, active.ModelLoaded)
 }
 
 func pruneLimitGauges(active routing.ActiveMetricLabels) {
-	metrics.PruneGaugeVec(metrics.LimitInflight, active.Limit, func(labels []string) string {
-		return joinMetricKey(labels...)
-	})
-	metrics.PruneGaugeVec(metrics.LimitCapacity, active.Limit, func(labels []string) string {
-		return joinMetricKey(labels...)
-	})
+	metrics.PruneGaugeVec(metrics.LimitInflight, []string{"upstream", "upstream_model"}, active.Limit)
+	metrics.PruneGaugeVec(metrics.LimitCapacity, []string{"upstream", "upstream_model"}, active.Limit)
 }
 
 func setConfigGenerationGauge(number uint64, configHash string) {
 	hash := routing.HashGeneration(number, configHash)
-	active := map[string]struct{}{hash: {}}
-	metrics.PruneGaugeVec(metrics.ConfigGeneration, active, func(labels []string) string {
-		if len(labels) == 0 {
-			return ""
-		}
-		return labels[0]
-	})
-	metrics.ConfigGeneration.WithLabelValues(hash).Set(float64(number))
-}
-
-func joinMetricKey(parts ...string) string {
-	out := ""
-	for i, part := range parts {
-		if i > 0 {
-			out += "\x00"
-		}
-		out += part
+	active := map[string]struct{}{
+		metrics.LabelSetKey(map[string]string{"config_hash": hash}): {},
 	}
-	return out
+	metrics.PruneGaugeVec(metrics.ConfigGeneration, []string{"config_hash"}, active)
+	metrics.ConfigGeneration.WithLabelValues(hash).Set(float64(number))
 }
