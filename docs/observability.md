@@ -65,7 +65,7 @@ A starter dashboard lives at [`deploy/grafana/lmux.json`](https://github.com/con
 
 **Provision:** mount the JSON and the files under `deploy/grafana/provisioning/` (see the observability compose example below). Grafana loads the dashboard from `/var/lib/grafana/dashboards/lmux.json`.
 
-Counter panels use `increase(...[$__interval])` bar charts and `$__range` stat or bar-gauge totals so low-volume homelab traffic stays visible. Failover panels sit at the top; time-to-first-token panels cover client-visible latency and per-upstream server latency.
+Counter panels use `increase(...[$__rate_interval])` bar charts (with a 1m query interval aligned to scrape) and `$__range` stat or bar-gauge totals so low-volume homelab traffic stays visible. Failover panels sit at the top; time-to-first-token panels cover client-visible latency and per-upstream server latency.
 
 ![lmux Grafana dashboard with traffic and failover panels after a demo workload](/grafana-dashboard.png)
 
