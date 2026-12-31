@@ -36,37 +36,142 @@
   margin-top: 0;
 }
 
-/* Narrow viewports: headline and CTAs first, config card below (no negative-margin overlap). */
-@media (max-width: 959px) {
-  .VPHome .VPHero.has-image {
-    padding-bottom: 32px;
+/* Shiki dual-theme colors (same rules as vp-code.css; hero snippet is outside .vp-doc). */
+html:not(.dark) .hero-config-wrap.vp-code span {
+  color: var(--shiki-light, inherit);
+}
+
+.dark .hero-config-wrap.vp-code span {
+  color: var(--shiki-dark, inherit);
+}
+
+html:not(.dark) .hero-config-wrap.vp-code pre.shiki {
+  background-color: var(--shiki-light-bg);
+  color: var(--shiki-light);
+}
+
+.dark .hero-config-wrap.vp-code pre.shiki {
+  background-color: var(--shiki-dark-bg);
+  color: var(--shiki-dark);
+}
+
+.hero-config-wrap {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.hero-config-wrap pre.shiki {
+  margin: 0;
+  padding: 1rem 1.1rem;
+  border-radius: 12px;
+  border: 1px solid var(--vp-c-divider);
+  box-shadow: var(--vp-shadow-2);
+  overflow-x: auto;
+  font-size: 0.72rem;
+  line-height: 1.55;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+@media (min-width: 640px) {
+  .hero-config-wrap pre.shiki {
+    font-size: 0.78rem;
+    padding: 1.15rem 1.25rem;
+  }
+}
+
+/* Side-by-side hero only when both columns fit; otherwise stack like mobile. */
+@media (min-width: 1200px) {
+  .VPHome .VPHero.has-image .container {
+    flex-direction: row !important;
+    align-items: flex-start;
+    gap: 3rem;
+    max-width: min(1152px, calc(100vw - 128px));
   }
 
   .VPHome .VPHero.has-image .main {
-    order: 1;
+    flex: 1 1 0 !important;
+    min-width: 0;
+    width: auto !important;
+    max-width: none !important;
+    order: 1 !important;
   }
 
   .VPHome .VPHero.has-image .image {
-    order: 2;
-    margin: 28px 0 0;
-    width: 100%;
+    flex: 0 1 26rem !important;
+    flex-grow: 0 !important;
+    min-width: 0;
+    max-width: min(26rem, 42%);
+    width: auto !important;
+    margin: 0 !important;
+    order: 2 !important;
+    min-height: 0 !important;
   }
 
   .VPHome .VPHero.has-image .image-container {
     position: relative;
     width: 100%;
-    max-width: 100%;
     height: auto;
     min-height: 0;
     transform: none;
   }
 
-  .VPHome .VPHero.has-image .image-bg {
-    display: none;
+  .VPHome .VPHero.has-image .tagline,
+  .VPHome .VPHero.has-image .name,
+  .VPHome .VPHero.has-image .text {
+    max-width: none;
   }
 }
 
-@media (min-width: 640px) and (max-width: 959px) {
+/* Narrow / tablet: stack card under CTAs until both columns fit (overrides VP 960px row layout). */
+@media (max-width: 1199px) {
+  .VPHome .VPHero.has-image {
+    padding-bottom: 32px;
+  }
+
+  .VPHome .VPHero.has-image .container {
+    flex-direction: column !important;
+    text-align: center;
+  }
+
+  .VPHome .VPHero.has-image .main {
+    order: 1 !important;
+    width: 100% !important;
+    max-width: none !important;
+    flex-grow: 0;
+  }
+
+  .VPHome .VPHero.has-image .image {
+    order: 2 !important;
+    flex-grow: 0 !important;
+    min-height: 0 !important;
+    margin: 28px 0 0 !important;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .VPHome .VPHero.has-image .image-container {
+    position: relative;
+    width: 100% !important;
+    max-width: 100%;
+    height: auto !important;
+    min-height: 0 !important;
+    transform: none !important;
+    display: block;
+  }
+
+  .VPHome .VPHero.has-image .image-bg {
+    display: none;
+  }
+
+  .VPHome .VPHero.has-image .actions {
+    justify-content: center;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1199px) {
   .VPHome .VPHero.has-image .image {
     margin-top: 36px;
   }
@@ -81,14 +186,25 @@
     font-size: 1.25rem;
   }
 
-  .hero-config-wrap :deep(pre) {
+  .hero-config-wrap pre.shiki {
     font-size: 0.62rem;
     padding: 0.85rem;
   }
 }
 
-.hero-config-wrap :deep(pre) {
-  max-width: 100%;
+.VPHome {
+  overflow-x: clip;
+}
+
+body.vp-home {
+  overflow-x: clip;
+}
+
+@media (max-width: 767px) {
+  .VPHome .VPHero.has-image .image {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
 }
 
 .VPFeature .icon svg {

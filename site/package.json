@@ -4,12 +4,14 @@
   "type": "module",
   "scripts": {
     "dev": "vitepress dev",
-    "prebuild": "node scripts/render-hero-snippet.mjs && node scripts/stage-public.mjs && python3 scripts/render_og_image.py",
+    "prebuild": "node scripts/render-hero-snippet.mjs && node scripts/stage-public.mjs",
     "validate:snippets": "node scripts/validate-snippets.mjs",
-    "build": "npm run prebuild && npm run validate:snippets && vitepress build && node scripts/verify-dist.mjs",
+    "check:hero-layout": "node scripts/check-hero-layout.mjs",
+    "build": "npm run prebuild && npm run validate:snippets && vitepress build && node scripts/verify-dist.mjs && npm run check:hero-layout",
     "preview": "vitepress preview"
   },
   "devDependencies": {
+    "playwright": "1.49.1",
     "vitepress": "1.6.3"
   }
 }
