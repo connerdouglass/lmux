@@ -23,8 +23,8 @@ Prometheus metrics are served on port `9992` at `/metrics`. lmux also exposes th
 | `lmux_limit_inflight` | Gauge | `upstream`, `upstream_model` | Active slots held inside a `limit()` wrapper. |
 | `lmux_limit_capacity` | Gauge | `upstream`, `upstream_model` | Configured concurrency for a `limit()` wrapper. |
 | `lmux_limit_rejections_total` | Counter | `model`, `upstream`, `upstream_model` | Requests rejected because `limit()` had no free slots. |
-| `lmux_model_healthy` | Gauge | `label` | `1` when `healthy()` marks the candidate up, otherwise `0`. The `label` value is the candidate’s `Label()` — the `label()` combinator name when `label()` wraps the candidate inside `healthy()`, otherwise the wrapped upstream model name. |
-| `lmux_model_loaded` | Gauge | `label` | `1` when a `loaded()` probe last saw the model in memory, otherwise `0` (updated only from `loaded()` checks). |
+| `lmux_model_healthy` | Gauge | `upstream`, `label` | `1` when `healthy()` marks the candidate up, otherwise `0`. `upstream` is the configured upstream name; `label` is the candidate’s `Label()` (the `label()` combinator name when `label()` wraps the candidate inside `healthy()`, otherwise the wrapped upstream model name). |
+| `lmux_model_loaded` | Gauge | `upstream`, `label` | Same label semantics as `lmux_model_healthy`; updated only from `loaded()` probes. |
 
 Label cardinality is bounded to values from configuration: public model names, upstream names from `upstream { ... }` blocks, upstream model strings, and the fixed `_unknown` public model label. The `label()` routing helper does not change Prometheus upstream labels; failover and upstream metrics use configured upstream names.
 
@@ -34,8 +34,11 @@ Label cardinality is bounded to values from configuration: public model names, u
 # Request rate per public model
 sum by (model) (rate(lmux_requests_total[5m]))
 
-# Failover rate during an upstream outage
-sum by (from_upstream, reason) (rate(lmux_failovers_total[1m]))
+# Failovers in the selected time range (low volume — prefer increase over rate)
+sum(increase(lmux_failovers_total[1h]))
+
+# Health per configured upstream (filter with upstream label)
+lmux_model_healthy{upstream="ollama-gamingpc-nvidia"}
 
 # Which upstream is serving traffic (stack in Grafana)
 sum by (upstream) (rate(lmux_upstream_requests_total{outcome="success"}[5m]))
