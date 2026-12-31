@@ -46,20 +46,16 @@ func Limit(model Model, max int, opts ...LimitOption) Model {
 	if lm.slot == nil {
 		if lm.registry != nil {
 			id := lm.identity
-			if id.Max == 0 {
+			if id.PublicModel == "" && id.Path == "" {
 				upstream, upstreamModel := UpstreamLabels(model)
-				id = LimitIdentity{
-					Upstream:      upstream,
-					UpstreamModel: upstreamModel,
-					Max:           lm.max,
-				}
+				id.Upstream = upstream
+				id.UpstreamModel = upstreamModel
 			}
-			if id.Max != lm.max {
-				id.Max = lm.max
-			}
-			lm.slot = lm.registry.Slot(id)
+			lm.slot = lm.registry.Slot(id, lm.max)
 		} else {
-			lm.slot = &LimitSlot{Max: lm.max}
+			slot := &LimitSlot{}
+			slot.max.Store(lm.max)
+			lm.slot = slot
 		}
 	}
 	return lm
@@ -91,9 +87,7 @@ func (lm *limitModel) Startup(ctx context.Context) error {
 	var err error
 	lm.startup.Do(func() {
 		upstream, upstreamModel := UpstreamLabels(lm.model)
-		capacity := float64(lm.slot.Max)
-		metrics.LimitCapacity.WithLabelValues(upstream, upstreamModel).Set(capacity)
-		metrics.LimitInflight.WithLabelValues(upstream, upstreamModel).Set(float64(lm.slot.inFlight.Load()))
+		metrics.LimitCapacity.WithLabelValues(upstream, upstreamModel).Set(float64(lm.slot.Max()))
 		err = lm.model.Startup(ctx)
 	})
 	return err
@@ -137,7 +131,7 @@ func (lm *limitModel) tryAcquire() bool {
 	slot := lm.slot
 	for {
 		current := slot.inFlight.Load()
-		if current >= slot.Max {
+		if current >= slot.Max() {
 			return false
 		}
 		if slot.inFlight.CompareAndSwap(current, current+1) {

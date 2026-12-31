@@ -7,8 +7,16 @@ import (
 
 // LimitSlot holds in-flight counts for one limit key.
 type LimitSlot struct {
-	Max      int32
+	max      atomic.Int32
 	inFlight atomic.Int32
+}
+
+// Max returns the current concurrency capacity.
+func (slot *LimitSlot) Max() int32 {
+	if slot == nil {
+		return 0
+	}
+	return slot.max.Load()
 }
 
 // LimitRegistry carries limit() concurrency state across hot reloads.
@@ -24,10 +32,12 @@ func NewLimitRegistry() *LimitRegistry {
 	}
 }
 
-// Slot returns the shared slot for a limit identity.
-func (r *LimitRegistry) Slot(identity LimitIdentity) *LimitSlot {
+// Slot returns the shared slot for a limit identity and updates its capacity.
+func (r *LimitRegistry) Slot(identity LimitIdentity, max int32) *LimitSlot {
 	if r == nil {
-		return &LimitSlot{Max: identity.Max}
+		slot := &LimitSlot{}
+		slot.max.Store(max)
+		return slot
 	}
 
 	r.mu.Lock()
@@ -35,13 +45,9 @@ func (r *LimitRegistry) Slot(identity LimitIdentity) *LimitSlot {
 
 	slot, ok := r.slots[identity]
 	if !ok {
-		slot = &LimitSlot{Max: identity.Max}
-		r.slots[identity] = slot
-		return slot
-	}
-	if slot.Max != identity.Max {
-		slot = &LimitSlot{Max: identity.Max}
+		slot = &LimitSlot{}
 		r.slots[identity] = slot
 	}
+	slot.max.Store(max)
 	return slot
 }

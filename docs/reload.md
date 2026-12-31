@@ -59,7 +59,7 @@ Reload parses, compiles, and runs startup probes (including the first `healthy()
 
 ## Limits and health across reloads
 
-`limit()` concurrency is keyed by the public model name, the structural path of that `limit()` within the public model's expression tree, upstream, upstream model, and capacity. Separate `limit()` expressions (even on the same upstream model) keep independent slots. Unchanged expressions keep in-flight counts across reload; changing only the numeric capacity applies to new acquisitions.
+`limit()` concurrency is keyed by the public model name, the structural path of that `limit()` within the public model's expression tree, upstream, and upstream model. Separate `limit()` expressions (even on the same upstream model) keep independent slots. Unchanged expressions keep in-flight counts across reload. Changing only the numeric capacity updates the limit immediately; in-flight requests still count against the new capacity, so lowering the max blocks new acquisitions until enough requests finish.
 
 Gauge metrics (`lmux_model_healthy`, `lmux_model_loaded`, `lmux_limit_*`, `lmux_inflight_requests`, `lmux_config_generation`) drop label sets that no longer exist after a successful reload. Counter metrics (`lmux_limit_rejections_total`, `lmux_upstream_requests_total`, `lmux_failovers_total`, and related counters) keep historical series for removed upstreams until process restart.
 

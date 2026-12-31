@@ -279,19 +279,18 @@ func compileLimit(registry *Registry, args []Value) (Value, error) {
 		)
 	}
 
-	identity := limitIdentity(registry, model, int32(max))
+	identity := limitIdentity(registry, model)
 
 	return ModelValue{
 		Model: routing.Limit(model, int(max), limitOptions(registry, identity)...),
 	}, nil
 }
 
-func limitIdentity(registry *Registry, model routing.Model, max int32) routing.LimitIdentity {
+func limitIdentity(registry *Registry, model routing.Model) routing.LimitIdentity {
 	upstream, upstreamModel := routing.UpstreamLabels(model)
 	identity := routing.LimitIdentity{
 		Upstream:      upstream,
 		UpstreamModel: upstreamModel,
-		Max:           max,
 	}
 	if registry == nil || registry.compilation == nil {
 		return identity
