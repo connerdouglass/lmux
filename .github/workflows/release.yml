@@ -52,7 +52,8 @@ jobs:
           if [ "$GOOS" = windows ]; then
             ext=".exe"
           fi
-          go build -trimpath -ldflags="-s -w" -o "lmux${ext}" ./cmd
+          VERSION="${version}" COMMIT="${{ github.sha }}" \
+            go build -trimpath -ldflags="$(VERSION="${version}" COMMIT="${{ github.sha }}" ./scripts/build-ldflags.sh)" -o "lmux${ext}" ./cmd
           archive="lmux_${version}_${artifact}"
           if [ "$GOOS" = windows ]; then
             zip "${archive}.zip" "lmux${ext}"
@@ -115,3 +116,6 @@ jobs:
           platforms: linux/amd64,linux/arm64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ github.event.release.tag_name }}
+            COMMIT=${{ github.sha }}

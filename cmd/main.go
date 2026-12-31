@@ -12,6 +12,7 @@ var cli struct {
 
 	Serve    ServeCmd    `cmd:"" help:"Run the server"`
 	Validate ValidateCmd `cmd:"" help:"Validate the configuration file"`
+	Version  VersionCmd  `cmd:"" name:"version" help:"Print version information"`
 }
 
 func main() {

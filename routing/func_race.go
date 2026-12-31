@@ -140,6 +140,8 @@ func (rm *raceModel) Invoke(req *http.Request) (*http.Response, error) {
 				"error", err,
 			)
 
+			RecordFailover(req, rm.models[result.index])
+
 			allErrors = append(allErrors, fmt.Errorf(
 				"race candidate %d: %w",
 				result.index,

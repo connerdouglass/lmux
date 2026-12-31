@@ -17,7 +17,6 @@ import (
 	"github.com/connerdouglass/lmux/logging"
 	"github.com/connerdouglass/lmux/metrics"
 	"github.com/connerdouglass/lmux/routing"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 type Server interface {
@@ -48,15 +47,13 @@ type server struct {
 }
 
 func (s *server) initialize(ctx context.Context) error {
-	// Setup all of the public models
+	metrics.RegisterMetrics()
+
 	for label, model := range s.publicModels {
 		if err := model.Startup(ctx); err != nil {
 			return fmt.Errorf("startup model '%s': %w", label, err)
 		}
 	}
-
-	// Initialize the metrics
-	metrics.RegisterMetrics()
 
 	return nil
 }
@@ -177,13 +174,14 @@ func (s *server) httpPostChatCompletions(w http.ResponseWriter, req *http.Reques
 	}
 	req.Body, _ = req.GetBody()
 	req.ContentLength = int64(len(body.rawMessage))
+	req = req.WithContext(metrics.WithPublicModel(req.Context(), body.model))
 	serveModel(w, req, model)
 }
 
 func (s *server) runPrometheusServer(ctx context.Context, addr string) error {
 	// Create the HTTP mux
 	mux := http.NewServeMux()
-	mux.Handle("/metrics", promhttp.Handler())
+	mux.Handle("/metrics", metrics.Handler())
 
 	// Create the HTTP server
 	server := http.Server{
@@ -309,7 +307,27 @@ func serveModel(
 	logger := logging.FromContext(req.Context())
 	logger.Debug("routing chat completion")
 
-	writer := &responseLifecycle{ResponseWriter: w}
+	publicModel := metrics.PublicModelFromContext(req.Context())
+	metrics.InflightRequests.WithLabelValues(publicModel).Inc()
+	start := time.Now()
+	var finalStatus int
+
+	defer func() {
+		metrics.InflightRequests.WithLabelValues(publicModel).Dec()
+		if finalStatus == 0 {
+			finalStatus = http.StatusOK
+		}
+		metrics.RequestsTotal.WithLabelValues(
+			publicModel,
+			metrics.RequestStatusLabel(finalStatus),
+		).Inc()
+		metrics.RequestDuration.WithLabelValues(publicModel).Observe(time.Since(start).Seconds())
+	}()
+
+	writer := &responseLifecycle{
+		ResponseWriter: w,
+		publicModel:    publicModel,
+	}
 
 	var resp *http.Response
 	defer func() {
@@ -347,6 +365,7 @@ func serveModel(
 			panic(http.ErrAbortHandler)
 		}
 
+		finalStatus = http.StatusInternalServerError
 		writeAPIError(writer, http.StatusInternalServerError, APIError{
 			Message: "An internal server error occurred.",
 			Type:    "server_error",
@@ -357,6 +376,7 @@ func serveModel(
 	resp, err := model.Invoke(req)
 	if err != nil {
 		status, apiError := classifyInvocationError(err)
+		finalStatus = status
 		logger.Log(req.Context(), requestErrorLevel(status), "chat completion failed",
 			"status", status,
 			"code", apiError.Code,
@@ -374,6 +394,7 @@ func serveModel(
 	}
 
 	writer.WriteHeader(resp.StatusCode)
+	finalStatus = resp.StatusCode
 
 	if strings.HasPrefix(
 		resp.Header.Get("Content-Type"),
@@ -394,19 +415,34 @@ func serveModel(
 // after streaming has started do not send a second HTTP response.
 type responseLifecycle struct {
 	http.ResponseWriter
-	headersSent bool
+	headersSent     bool
+	publicModel     string
+	firstByteMarked bool
+	streamStart     time.Time
 }
 
 func (w *responseLifecycle) WriteHeader(status int) {
 	w.headersSent = true
+	w.streamStart = time.Now()
 	w.ResponseWriter.WriteHeader(status)
 }
 
 func (w *responseLifecycle) Write(p []byte) (int, error) {
 	if !w.headersSent {
-		w.headersSent = true
+		w.WriteHeader(http.StatusOK)
 	}
+	w.markFirstByte()
 	return w.ResponseWriter.Write(p)
+}
+
+func (w *responseLifecycle) markFirstByte() {
+	if w.firstByteMarked || w.streamStart.IsZero() {
+		return
+	}
+	w.firstByteMarked = true
+	metrics.TimeToFirstByte.WithLabelValues(w.publicModel).Observe(
+		time.Since(w.streamStart).Seconds(),
+	)
 }
 
 func (w *responseLifecycle) Unwrap() http.ResponseWriter {

@@ -1,0 +1,61 @@
+services:
+  lmux:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        VERSION: dev
+        COMMIT: local
+    command: ["serve", "--config", "/etc/lmux/lmux.conf"]
+    volumes:
+      - ./observability/lmux.conf:/etc/lmux/lmux.conf:ro
+    ports:
+      - "9991:9991"
+      - "9992:9992"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      upstream-a:
+        condition: service_started
+      upstream-b:
+        condition: service_started
+
+  upstream-a:
+    image: python:3.12-alpine
+    command: ["python", "/app/mock_openai.py", "8001"]
+    volumes:
+      - ./observability/mock_openai.py:/app/mock_openai.py:ro
+    ports:
+      - "8001:8001"
+
+  upstream-b:
+    image: python:3.12-alpine
+    command: ["python", "/app/mock_openai.py", "8002"]
+    volumes:
+      - ./observability/mock_openai.py:/app/mock_openai.py:ro
+    ports:
+      - "8002:8002"
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/lmux.json:/var/lib/grafana/dashboards/lmux.json:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus

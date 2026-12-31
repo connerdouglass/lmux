@@ -1,13 +1,87 @@
 ---
 title: Observability
-description: Prometheus metrics and structured logging exposed by lmux.
+description: Prometheus metrics, Grafana dashboard, and structured logging exposed by lmux.
 ---
 
 # Observability
 
-## Metrics
+## Metrics endpoint
 
-Prometheus metrics are served on port `9992` at `/metrics`. The default metric `lmux_model_healthy` reports health-check state per model label when you use `healthy(...)`.
+Prometheus metrics are served on port `9992` at `/metrics`. lmux also exposes the standard Go runtime and process collectors alongside the application metrics below.
+
+## Metric reference
+
+| Metric | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `lmux_build_info` | Gauge | `version`, `commit`, `go_version` | Always `1`; carries build metadata (injected at link time). |
+| `lmux_requests_total` | Counter | `model`, `status` | Chat completion requests per public model (`status` is `2xx`, `4xx`, `5xx`, or `other`). |
+| `lmux_request_duration_seconds` | Histogram | `model` | End-to-end request time until the response body is fully written (includes streaming). |
+| `lmux_time_to_first_byte_seconds` | Histogram | `model` | Time from upstream headers to the first byte sent to the client. |
+| `lmux_inflight_requests` | Gauge | `model` | In-flight chat completion requests per public model. |
+| `lmux_upstream_requests_total` | Counter | `model`, `upstream`, `upstream_model`, `outcome` | Each routing candidate attempt (`outcome`: `success`, `error`, `timeout`, `rate_limited`, `unavailable`). |
+| `lmux_failovers_total` | Counter | `model`, `from_upstream` | Times lmux advanced to the next candidate after a failed try. |
+| `lmux_limit_inflight` | Gauge | `upstream`, `upstream_model` | Active slots held inside a `limit()` wrapper. |
+| `lmux_limit_capacity` | Gauge | `upstream`, `upstream_model` | Configured concurrency for a `limit()` wrapper. |
+| `lmux_limit_rejections_total` | Counter | `model`, `upstream`, `upstream_model` | Requests rejected because `limit()` had no free slots. |
+| `lmux_model_healthy` | Gauge | `label` | `1` when `healthy()` marks the model up, otherwise `0`. |
+| `lmux_model_loaded` | Gauge | `label` | `1` when the model is loaded in its upstream runtime (Ollama `/api/ps`), otherwise `0`. |
+
+Label cardinality is bounded to values from configuration: public model names, upstream names, upstream model names, and `label()` names. Unknown public models use the fixed label `_unknown`.
+
+### Example PromQL
+
+```promql
+# Request rate per public model
+sum by (model) (rate(lmux_requests_total[5m]))
+
+# Failover rate during an upstream outage
+sum by (from_upstream) (rate(lmux_failovers_total[1m]))
+
+# Which upstream is serving traffic (stack in Grafana)
+sum by (upstream) (rate(lmux_upstream_requests_total{outcome="success"}[5m]))
+
+# p95 end-to-end latency
+histogram_quantile(0.95, sum by (le, model) (rate(lmux_request_duration_seconds_bucket[5m])))
+
+# Build version on the running instance
+lmux_build_info
+```
+
+## Grafana dashboard
+
+A starter dashboard lives at [`deploy/grafana/lmux.json`](https://github.com/connerdouglass/lmux/blob/master/deploy/grafana/lmux.json). It uses a Prometheus datasource variable (no hardcoded UID), plus `model` and `upstream` template variables.
+
+**Import:** Grafana → Dashboards → New → Import → Upload `deploy/grafana/lmux.json`, pick your Prometheus datasource.
+
+**Provision:** mount the JSON and the files under `deploy/grafana/provisioning/` (see the observability compose example below). Grafana loads the dashboard from `/var/lib/grafana/dashboards/lmux.json`.
+
+Failover-focused panels (`Failovers`, `Upstream share (success)`) are at the top so you can see traffic move when upstreams go offline.
+
+![lmux Grafana dashboard with live traffic](./public/grafana-dashboard.png)
+
+## Local stack (lmux + Prometheus + Grafana)
+
+```bash
+cd deploy
+docker compose -f docker-compose.observability.yml up --build -d
+```
+
+- lmux API: `http://localhost:9991`
+- Prometheus: `http://localhost:9090`
+- Grafana: `http://localhost:3000` (anonymous viewer enabled; admin password `admin`)
+
+Send a chat completion, then open the **lmux** dashboard folder in Grafana.
+
+## Build metadata
+
+Release builds inject version and commit via `-ldflags` (see `scripts/build-ldflags.sh`). Check a binary with:
+
+```bash
+lmux version
+# lmux 0.4.0 (commit abcdef1, go1.26.1)
+```
+
+The same labels appear on `lmux_build_info`.
 
 ## Logging
 

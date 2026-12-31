@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"sync"
 	"sync/atomic"
+
+	"github.com/connerdouglass/lmux/metrics"
 )
 
 // Limit wraps model so at most max requests are in flight at once. When the
@@ -36,9 +38,15 @@ func (lm *limitModel) Label() string {
 	return lm.model.Label()
 }
 
+func (lm *limitModel) InnerForMetrics() Model {
+	return lm.model
+}
+
 func (lm *limitModel) Startup(ctx context.Context) error {
 	var err error
 	lm.startup.Do(func() {
+		upstream, upstreamModel := UpstreamLabels(lm.model)
+		metrics.LimitCapacity.WithLabelValues(upstream, upstreamModel).Set(float64(lm.max))
 		err = lm.model.Startup(ctx)
 	})
 	return err
@@ -46,11 +54,15 @@ func (lm *limitModel) Startup(ctx context.Context) error {
 
 func (lm *limitModel) Invoke(req *http.Request) (*http.Response, error) {
 	if !lm.tryAcquire() {
+		RecordUpstreamAttempt(req, lm.model, ErrConcurrencyLimit)
+		RecordLimitRejection(req, lm.model)
 		return nil, ErrConcurrencyLimit
 	}
 
 	release := releaseOnce(func() {
-		lm.inFlight.Add(-1)
+		next := lm.inFlight.Add(-1)
+		upstream, upstreamModel := UpstreamLabels(lm.model)
+		metrics.LimitInflight.WithLabelValues(upstream, upstreamModel).Set(float64(next))
 	})
 
 	handOff := false
@@ -81,6 +93,8 @@ func (lm *limitModel) tryAcquire() bool {
 			return false
 		}
 		if lm.inFlight.CompareAndSwap(current, current+1) {
+			upstream, upstreamModel := UpstreamLabels(lm.model)
+			metrics.LimitInflight.WithLabelValues(upstream, upstreamModel).Set(float64(current + 1))
 			return true
 		}
 	}

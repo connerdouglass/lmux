@@ -159,8 +159,8 @@ func TestLoadedSkipsUnhealthyInCombinator(t *testing.T) {
 	if dead.loadedCalls.Load() != 0 {
 		t.Fatalf("dead Loaded calls = %d, want 0", dead.loadedCalls.Load())
 	}
-	if alive.loadedCalls.Load() != 1 {
-		t.Fatalf("alive Loaded calls = %d, want 1", alive.loadedCalls.Load())
+	if alive.loadedCalls.Load() < 1 {
+		t.Fatalf("alive Loaded calls = %d, want at least 1", alive.loadedCalls.Load())
 	}
 }
 

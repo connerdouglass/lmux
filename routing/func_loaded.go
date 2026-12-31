@@ -46,6 +46,7 @@ func (lm *loadedModel) Invoke(req *http.Request) (*http.Response, error) {
 				"model", model.Label(),
 				"error", err,
 			)
+			RecordFailover(req, model)
 			allErrors = append(allErrors, fmt.Errorf(
 				"%s: %w",
 				model.Label(),

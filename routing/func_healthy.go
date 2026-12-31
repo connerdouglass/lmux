@@ -32,6 +32,10 @@ func (hm *healthyModel) Label() string {
 	return hm.model.Label()
 }
 
+func (hm *healthyModel) InnerForMetrics() Model {
+	return hm.model
+}
+
 func (hm *healthyModel) Startup(ctx context.Context) error {
 	// Startup the model
 	if err := hm.model.Startup(ctx); err != nil {
@@ -60,6 +64,22 @@ func (hm *healthyModel) Startup(ctx context.Context) error {
 			}
 
 			hm.setHealthy(newHealthy)
+
+			hm.healthyMut.RLock()
+			currentHealthy := hm.healthy
+			hm.healthyMut.RUnlock()
+
+			if !currentHealthy {
+				hm.setLoaded(false)
+				continue
+			}
+
+			loadedCtx, loadedCancel := healthCheckContext(ctx)
+			loaded, loadedErr := hm.model.Loaded(loadedCtx)
+			loadedCancel()
+			if loadedErr == nil {
+				hm.setLoaded(loaded)
+			}
 		}
 	}()
 
@@ -75,6 +95,7 @@ func (hm *healthyModel) Invoke(req *http.Request) (*http.Response, error) {
 		logging.FromContext(req.Context()).Debug("skipping unhealthy model",
 			"interval", hm.interval,
 		)
+		RecordUpstreamAttempt(req, hm.model, ErrUnhealthy)
 		return nil, ErrUnhealthy
 	}
 	res, err := hm.model.Invoke(req)
@@ -122,6 +143,14 @@ func (hm *healthyModel) setHealthy(healthy bool) {
 			"interval", hm.interval,
 		)
 	}
+}
+
+func (hm *healthyModel) setLoaded(loaded bool) {
+	var metricValue float64
+	if loaded {
+		metricValue = 1
+	}
+	metrics.ModelLoaded.WithLabelValues(hm.model.Label()).Set(metricValue)
 }
 
 func invokeIndicatesUnhealthy(req *http.Request, err error) bool {

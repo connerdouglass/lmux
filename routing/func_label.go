@@ -21,6 +21,10 @@ func (lm *labelModel) Label() string {
 	return lm.label
 }
 
+func (lm *labelModel) InnerForMetrics() Model {
+	return lm.model
+}
+
 func (hm *labelModel) Startup(ctx context.Context) error {
 	return hm.model.Startup(ctx)
 }

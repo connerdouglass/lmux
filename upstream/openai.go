@@ -48,6 +48,11 @@ func (m *openaiModel) Label() string {
 	return m.modelName
 }
 
+// UpstreamMetricLabels implements routing upstream label resolution for metrics.
+func (m *openaiModel) UpstreamMetricLabels() (string, string) {
+	return m.upstream.Name, m.modelName
+}
+
 func (m *openaiModel) Startup(rootCtx context.Context) error {
 	return nil
 }
@@ -181,20 +186,25 @@ func (m *openaiModel) Invoke(req *http.Request) (*http.Response, error) {
 	res, err := m.client.Do(outbound)
 	if err != nil {
 		logger.Warn("upstream request failed", "error", err)
-		return nil, fmt.Errorf(
+		invokeErr := fmt.Errorf(
 			"%s[%s]: %w",
 			m.upstream.Name,
 			m.modelName,
 			err,
 		)
+		routing.RecordUpstreamAttempt(req, m, invokeErr)
+		return nil, invokeErr
 	}
 
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		logger.Warn("upstream returned error status", "status", res.StatusCode)
-		return nil, m.responseError(res)
+		invokeErr := m.responseError(res)
+		routing.RecordUpstreamAttempt(req, m, invokeErr)
+		return nil, invokeErr
 	}
 
 	logger.Debug("upstream request succeeded", "status", res.StatusCode)
+	routing.RecordUpstreamAttempt(req, m, nil)
 	return res, nil
 }
 
