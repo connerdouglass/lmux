@@ -34,6 +34,10 @@ type limitModel struct {
 	startup sync.Once
 }
 
+func (lm *limitModel) routingChildModels() []Model {
+	return []Model{lm.model}
+}
+
 func (lm *limitModel) Label() string {
 	return lm.model.Label()
 }
@@ -47,9 +51,16 @@ func (lm *limitModel) Startup(ctx context.Context) error {
 	lm.startup.Do(func() {
 		upstream, upstreamModel := UpstreamLabels(lm.model)
 		metrics.LimitCapacity.WithLabelValues(upstream, upstreamModel).Set(float64(lm.max))
+		lm.syncInflightGauge()
 		err = lm.model.Startup(ctx)
 	})
 	return err
+}
+
+func (lm *limitModel) syncInflightGauge() {
+	upstream, upstreamModel := UpstreamLabels(lm.model)
+	metrics.LimitInflight.WithLabelValues(upstream, upstreamModel).
+		Set(float64(lm.inFlight.Load()))
 }
 
 func (lm *limitModel) Invoke(req *http.Request) (*http.Response, error) {
@@ -61,8 +72,7 @@ func (lm *limitModel) Invoke(req *http.Request) (*http.Response, error) {
 
 	release := releaseOnce(func() {
 		lm.inFlight.Add(-1)
-		upstream, upstreamModel := UpstreamLabels(lm.model)
-		metrics.LimitInflight.WithLabelValues(upstream, upstreamModel).Dec()
+		lm.syncInflightGauge()
 	})
 
 	handOff := false
@@ -93,8 +103,7 @@ func (lm *limitModel) tryAcquire() bool {
 			return false
 		}
 		if lm.inFlight.CompareAndSwap(current, current+1) {
-			upstream, upstreamModel := UpstreamLabels(lm.model)
-			metrics.LimitInflight.WithLabelValues(upstream, upstreamModel).Inc()
+			lm.syncInflightGauge()
 			return true
 		}
 	}

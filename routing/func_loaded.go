@@ -20,6 +20,10 @@ type loadedModel struct {
 	startupOnce startupOnce
 }
 
+func (lm *loadedModel) routingChildModels() []Model {
+	return lm.models
+}
+
 func (lm *loadedModel) Label() string {
 	if len(lm.models) == 1 {
 		return lm.models[0].Label()

@@ -68,8 +68,17 @@ func TestServeModelStreamingRecordsRequestMetrics(t *testing.T) {
 	}
 }
 
+func testServerWithModels(t *testing.T, models map[string]routing.Model) *server {
+	t.Helper()
+	srv, err := New(context.Background(), models, ":0", ":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return srv.(*server)
+}
+
 func TestRejectedChatRequestRecordsUnknownModel(t *testing.T) {
-	srv := &server{publicModels: map[string]routing.Model{}}
+	srv := testServerWithModels(t, map[string]routing.Model{})
 
 	body, _ := json.Marshal(map[string]any{"model": "missing", "messages": []any{}})
 	rec := httptest.NewRecorder()
@@ -86,7 +95,7 @@ func TestRejectedChatRequestRecordsUnknownModel(t *testing.T) {
 }
 
 func TestRejectedUnknownModelsUseBoundedModelLabel(t *testing.T) {
-	srv := &server{publicModels: map[string]routing.Model{}}
+	srv := testServerWithModels(t, map[string]routing.Model{})
 	counter := metrics.RequestsTotal.WithLabelValues(metrics.UnknownPublicModel, "4xx")
 
 	names := []string{
@@ -143,7 +152,7 @@ func TestHTTPPostChatCompletionsIncrementsRequestCounter(t *testing.T) {
 		label: "ok",
 		body:  &panicReader{data: []byte(`ok`)},
 	}
-	srv := &server{publicModels: map[string]routing.Model{"demo": model}}
+	srv := testServerWithModels(t, map[string]routing.Model{"demo": model})
 
 	body, _ := json.Marshal(map[string]any{"model": "demo", "messages": []any{}})
 	rec := httptest.NewRecorder()

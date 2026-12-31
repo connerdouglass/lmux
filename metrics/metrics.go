@@ -34,6 +34,9 @@ var ExportedMetricNames = []string{
 	"lmux_limit_rejections_total",
 	"lmux_model_healthy",
 	"lmux_model_loaded",
+	"lmux_config_reloads_total",
+	"lmux_config_last_reload_success_timestamp_seconds",
+	"lmux_config_generation",
 }
 
 var (
@@ -147,6 +150,29 @@ var (
 		},
 		[]string{"upstream", "label"},
 	)
+
+	ConfigReloadsTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "lmux_config_reloads_total",
+			Help: "Configuration reload attempts.",
+		},
+		[]string{"result"},
+	)
+
+	ConfigLastReloadSuccess = prometheus.NewGauge(
+		prometheus.GaugeOpts{
+			Name: "lmux_config_last_reload_success_timestamp_seconds",
+			Help: "Unix timestamp of the last successful configuration reload.",
+		},
+	)
+
+	ConfigGeneration = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Name: "lmux_config_generation",
+			Help: "Active configuration generation number.",
+		},
+		[]string{"config_hash"},
+	)
 )
 
 // RegisterMetrics registers lmux and standard process/runtime collectors.
@@ -166,6 +192,9 @@ func RegisterMetrics() {
 			LimitRejectionsTotal,
 			ModelHealthy,
 			ModelLoaded,
+			ConfigReloadsTotal,
+			ConfigLastReloadSuccess,
+			ConfigGeneration,
 			collectors.NewGoCollector(),
 			collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		)

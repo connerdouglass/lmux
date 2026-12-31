@@ -35,6 +35,10 @@ func (cm *classifyModel) Label() string {
 	return "classify"
 }
 
+func (cm *classifyModel) routingChildModels() []Model {
+	return cm.models()
+}
+
 func (cm *classifyModel) Startup(ctx context.Context) error {
 	return cm.startupOnce.Startup(ctx, cm.models())
 }

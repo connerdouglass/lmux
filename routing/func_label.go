@@ -21,6 +21,10 @@ func (lm *labelModel) Label() string {
 	return lm.label
 }
 
+func (lm *labelModel) routingChildModels() []Model {
+	return []Model{lm.model}
+}
+
 func (lm *labelModel) InnerForMetrics() Model {
 	return lm.model
 }

@@ -982,6 +982,26 @@ func TestLimitCompileRejectsInvalidConcurrency(t *testing.T) {
 	}
 }
 
+func TestDistinctPublicLimitExpressionsAreIndependent(t *testing.T) {
+	config := parseSource(t, `
+		upstream ollama {
+			baseurl = "http://localhost:11434"
+		}
+
+		public model one = limit(ollama["chat"], 1)
+		public model two = limit(ollama["chat"], 1)
+	`)
+
+	program, err := newTestCompiler(t).Compile(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if program.PublicModels["one"] == program.PublicModels["two"] {
+		t.Fatal("distinct public limit() expressions must not share wrappers")
+	}
+}
+
 func TestNamedLimitModelIsShared(t *testing.T) {
 	config := parseSource(t, `
 		upstream ollama {

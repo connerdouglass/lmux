@@ -81,6 +81,10 @@ func (c *Compiler) Compile(config *dsl.Config) (*Program, error) {
 			map[upstreamModelKey]routing.Model,
 		),
 	}
+	if c.registry != nil {
+		c.registry.compilation = state
+		defer func() { c.registry.compilation = nil }()
+	}
 
 	// Pass 1: collect declarations.
 	if err := state.declare(config); err != nil {
@@ -440,7 +444,13 @@ func (c *compilation) compileCall(call *dsl.FunctionCall) (Value, error) {
 	args := make([]Value, 0, len(call.Args))
 
 	for i, arg := range call.Args {
-		value, err := c.compileExpression(arg)
+		var value Value
+		var err error
+		if function.ModelArgument(i) {
+			value, err = c.compileModelSubtree(i, arg)
+		} else {
+			value, err = c.compileExpression(arg)
+		}
 		if err != nil {
 			return nil, fmt.Errorf(
 				"%s, argument %d: %w",
@@ -452,6 +462,10 @@ func (c *compilation) compileCall(call *dsl.FunctionCall) (Value, error) {
 	}
 
 	return c.compiler.registry.Invoke(call.Name, args)
+}
+
+func (c *compilation) compileModelSubtree(argIndex int, expr *dsl.Expression) (Value, error) {
+	return c.compileExpression(expr)
 }
 
 func (c *compilation) compileUpstreamRef(

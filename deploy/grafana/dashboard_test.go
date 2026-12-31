@@ -52,6 +52,17 @@ func TestDashboardReferencesExportedMetrics(t *testing.T) {
 	}
 }
 
+func TestDashboardPanelIDsAreUnique(t *testing.T) {
+	doc := readDashboard(t)
+	seen := map[int]struct{}{}
+	for _, panel := range flattenPanelLayouts(doc.Panels) {
+		if _, ok := seen[panel.ID]; ok {
+			t.Fatalf("duplicate panel id %d", panel.ID)
+		}
+		seen[panel.ID] = struct{}{}
+	}
+}
+
 func TestDashboardPanelsDoNotOverlap(t *testing.T) {
 	doc := readDashboard(t)
 	layouts := flattenPanelLayouts(doc.Panels)
