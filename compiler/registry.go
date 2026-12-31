@@ -3,8 +3,6 @@ package compiler
 import (
 	"fmt"
 	"strings"
-
-	"github.com/connerdouglass/lmux/routing"
 )
 
 type Parameter struct {
