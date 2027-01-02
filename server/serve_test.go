@@ -17,6 +17,7 @@ type serveStub struct {
 	panicInvoke bool
 	body        *panicReader
 	release     func()
+	invokes     atomic.Int32
 }
 
 func (m *serveStub) Label() string { return m.label }
@@ -28,6 +29,7 @@ func (m *serveStub) Ping(context.Context) (bool, error) { return true, nil }
 func (m *serveStub) Loaded(context.Context) (bool, error) { return true, nil }
 
 func (m *serveStub) Invoke(*http.Request) (*http.Response, error) {
+	m.invokes.Add(1)
 	if m.panicInvoke {
 		panic("invoke panic")
 	}
