@@ -18,6 +18,7 @@ import (
 type ServeCmd struct {
 	Address        string `name:"addr" help:"The address to bind to" default:":9991" env:"LMUX_ADDRESS"`
 	MetricsAddress string `name:"metrics-addr" help:"The address to bind the metrics server to" default:":9992" env:"LMUX_METRICS_ADDRESS"`
+	MaxBodyBytes   int64  `name:"max-body-bytes" help:"Maximum request body size in bytes" default:"10485760" env:"LMUX_MAX_BODY_BYTES"`
 }
 
 func (c *ServeCmd) Run() error {
@@ -58,7 +59,7 @@ func (c *ServeCmd) Run() error {
 	)
 
 	// Create the server
-	srv, err := server.New(ctx, program.PublicModels, c.Address, c.MetricsAddress)
+	srv, err := server.New(ctx, program.PublicModels, c.Address, c.MetricsAddress, c.MaxBodyBytes)
 	if err != nil {
 		return fmt.Errorf("new server: %w", err)
 	}

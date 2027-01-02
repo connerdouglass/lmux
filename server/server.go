@@ -29,11 +29,20 @@ func New(
 	publicModels map[string]routing.Model,
 	addr string,
 	metricsAddr string,
+	maxBodyBytes ...int64,
 ) (Server, error) {
+	bodyLimit := defaultMaxBodyBytes
+	if len(maxBodyBytes) > 0 {
+		bodyLimit = maxBodyBytes[0]
+		if bodyLimit <= 0 {
+			return nil, fmt.Errorf("max body bytes must be greater than zero")
+		}
+	}
 	srv := &server{
 		publicModels: publicModels,
 		addr:         addr,
 		metricsAddr:  metricsAddr,
+		maxBodyBytes: bodyLimit,
 	}
 	if err := srv.initialize(ctx); err != nil {
 		return nil, fmt.Errorf("initialize server: %w", err)
@@ -45,6 +54,7 @@ type server struct {
 	publicModels map[string]routing.Model
 	addr         string
 	metricsAddr  string
+	maxBodyBytes int64
 }
 
 func (s *server) initialize(ctx context.Context) error {
@@ -145,8 +155,33 @@ func (s *server) httpGetModel(w http.ResponseWriter, req *http.Request) {
 
 func (s *server) httpPostChatCompletions(w http.ResponseWriter, req *http.Request) {
 	// Read the whole request body
-	body, err := readBodyAndModel(req.Body)
+	maxBodyBytes := s.maxBodyBytes
+	if maxBodyBytes <= 0 {
+		maxBodyBytes = defaultMaxBodyBytes
+	}
+	var body requestWithModel
+	var err error
+	if req.ContentLength > maxBodyBytes {
+		if req.Body != nil {
+			_ = req.Body.Close()
+		}
+		err = errBodyTooLarge
+	} else {
+		body, err = readBodyAndModelWithLimit(req.Body, maxBodyBytes)
+	}
 	if err != nil {
+		if errors.Is(err, errBodyTooLarge) {
+			logging.FromContext(req.Context()).Warn("chat completion request body too large",
+				"error", err,
+			)
+			recordRejectedChatRequest(metrics.UnknownPublicModel, http.StatusRequestEntityTooLarge)
+			writeAPIError(w, http.StatusRequestEntityTooLarge, APIError{
+				Message: "Request body too large.",
+				Type:    "invalid_request_error",
+				Code:    "body_too_large",
+			})
+			return
+		}
 		logging.FromContext(req.Context()).Warn("invalid chat completion request",
 			"error", err,
 		)
@@ -274,10 +309,25 @@ func (r *statusRecorder) Flush() {
 	}
 }
 
+const defaultMaxBodyBytes int64 = 10 * 1024 * 1024
+
+var errBodyTooLarge = errors.New("request body too large")
+
 func readBodyAndModel(body io.ReadCloser) (requestWithModel, error) {
+	return readBodyAndModelWithLimit(body, defaultMaxBodyBytes)
+}
+
+func readBodyAndModelWithLimit(body io.ReadCloser, maxBytes int64) (requestWithModel, error) {
 	defer func() { _ = body.Close() }()
 	var result requestWithModel
-	err := json.NewDecoder(body).Decode(&result)
+	raw, err := io.ReadAll(io.LimitReader(body, maxBytes+1))
+	if err != nil {
+		return result, err
+	}
+	if int64(len(raw)) > maxBytes {
+		return result, errBodyTooLarge
+	}
+	err = json.NewDecoder(bytes.NewReader(raw)).Decode(&result)
 	return result, err
 }
 

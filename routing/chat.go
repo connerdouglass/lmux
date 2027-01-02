@@ -71,9 +71,13 @@ func ChatComplete(
 	}
 	defer func() { _ = res.Body.Close() }()
 
-	body, err := io.ReadAll(res.Body)
+	const maxResponseBodyBytes int64 = 10 * 1024 * 1024
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBodyBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("read chat completion response: %w", err)
+	}
+	if int64(len(body)) > maxResponseBodyBytes {
+		return "", fmt.Errorf("chat completion response body exceeds %d bytes", maxResponseBodyBytes)
 	}
 
 	if strings.HasPrefix(res.Header.Get("Content-Type"), "text/event-stream") {

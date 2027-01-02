@@ -1,6 +1,7 @@
 package upstream
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -100,13 +101,22 @@ func (m *openaiModel) Loaded(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("ollama process list returned HTTP %d", res.StatusCode)
 	}
 
+	const maxProcessListBodyBytes int64 = 10 * 1024 * 1024
+	raw, err := io.ReadAll(io.LimitReader(res.Body, maxProcessListBodyBytes+1))
+	if err != nil {
+		return false, fmt.Errorf("read ollama process list: %w", err)
+	}
+	if int64(len(raw)) > maxProcessListBodyBytes {
+		return false, fmt.Errorf("ollama process list response body exceeds %d bytes", maxProcessListBodyBytes)
+	}
+
 	var payload struct {
 		Models []struct {
 			Name  string `json:"name"`
 			Model string `json:"model"`
 		} `json:"models"`
 	}
-	if err := json.NewDecoder(res.Body).Decode(&payload); err != nil {
+	if err := json.NewDecoder(bytes.NewReader(raw)).Decode(&payload); err != nil {
 		return false, fmt.Errorf("decode ollama process list: %w", err)
 	}
 
