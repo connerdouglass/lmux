@@ -23,7 +23,7 @@ func TestRunReturnsListenerStartupError(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer badListener.Close()
+			defer func() { _ = badListener.Close() }()
 			badAddr := badListener.Addr().String()
 
 			goodListener, err := net.Listen("tcp", "127.0.0.1:0")
