@@ -48,6 +48,7 @@ func (lm *loadedModel) Invoke(req *http.Request) (*http.Response, error) {
 
 	var allErrors []error
 	var lastProbed Model
+	var lastInvoked Model
 
 	for i, model := range lm.models {
 		lastProbed = model
@@ -85,14 +86,31 @@ func (lm *loadedModel) Invoke(req *http.Request) (*http.Response, error) {
 		)
 		res, err := model.Invoke(req)
 		if err != nil {
-			return nil, wrapFailedCandidate(model, err)
+			lastInvoked = model
+			if i < len(lm.models)-1 {
+				RecordFailover(req, model, err)
+			}
+			allErrors = append(allErrors, fmt.Errorf(
+				"%s: %w",
+				model.Label(),
+				err,
+			))
+			continue
 		}
 		return res, nil
 	}
 
 	if len(allErrors) > 0 {
-		joined := errors.Join(append([]error{ErrNotLoaded}, allErrors...)...)
-		return nil, wrapFailedCandidate(lastProbed, joined)
+		errorsToJoin := allErrors
+		if lastInvoked == nil {
+			errorsToJoin = append([]error{ErrNotLoaded}, allErrors...)
+		}
+		joined := errors.Join(errorsToJoin...)
+		candidate := lastProbed
+		if lastInvoked != nil {
+			candidate = lastInvoked
+		}
+		return nil, wrapFailedCandidate(candidate, joined)
 	}
 
 	return nil, wrapFailedCandidate(MetricsNoUpstreamModel, ErrNotLoaded)
