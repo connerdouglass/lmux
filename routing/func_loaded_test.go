@@ -104,14 +104,41 @@ func TestLoadedAggregatesInvokeErrorsWhenAllCandidatesFail(t *testing.T) {
 	}
 
 	_, err = Loaded(first, second).Invoke(req)
-	if !errors.Is(err, ErrNotLoaded) {
-		t.Fatalf("expected ErrNotLoaded, got %v", err)
+	if errors.Is(err, ErrNotLoaded) {
+		t.Fatalf("expected invoke errors without ErrNotLoaded, got %v", err)
 	}
 	if !errors.Is(err, firstErr) || !errors.Is(err, secondErr) {
 		t.Fatalf("expected both invoke errors, got %v", err)
 	}
 	if !first.invoked || !second.invoked {
 		t.Fatal("expected all loaded models to be invoked")
+	}
+}
+
+func TestLoadedAttributesFinalErrorToLastInvokedModel(t *testing.T) {
+	firstErr := errors.New("first invoke failed")
+	secondErr := errors.New("second invoke failed")
+	first := &loadStub{name: "first", loaded: true, invokeErr: firstErr}
+	unloaded := &loadStub{name: "unloaded", loaded: false}
+	second := &loadStub{name: "second", loaded: true, invokeErr: secondErr}
+	lastUnloaded := &loadStub{name: "last-unloaded", loaded: false}
+
+	req, err := http.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = Loaded(first, unloaded, second, lastUnloaded).Invoke(req)
+	if !errors.Is(err, firstErr) || !errors.Is(err, secondErr) {
+		t.Fatalf("expected both invoke errors, got %v", err)
+	}
+
+	candidate := metricCandidateFromError(err, nil)
+	if candidate != second {
+		if candidate == nil {
+			t.Fatalf("expected final error attributed to %q, got no candidate", second.Label())
+		}
+		t.Fatalf("expected final error attributed to %q, got %q", second.Label(), candidate.Label())
 	}
 }
 
