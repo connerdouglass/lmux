@@ -327,8 +327,19 @@ func readBodyAndModelWithLimit(body io.ReadCloser, maxBytes int64) (requestWithM
 	if int64(len(raw)) > maxBytes {
 		return result, errBodyTooLarge
 	}
-	err = json.NewDecoder(bytes.NewReader(raw)).Decode(&result)
-	return result, err
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if err := dec.Decode(&result); err != nil {
+		return result, err
+	}
+	// Only whitespace may follow the first JSON value.
+	var trailing any
+	if err := dec.Decode(&trailing); !errors.Is(err, io.EOF) {
+		if err == nil {
+			return result, errors.New("trailing data after JSON value")
+		}
+		return result, err
+	}
+	return result, nil
 }
 
 type requestWithModel struct {
