@@ -153,6 +153,39 @@ func TestChatCompletionsRejectsDeclaredOversizedBodyBeforeReading(t *testing.T) 
 	}
 }
 
+func TestChatCompletionsRejectsTrailingDataAfterJSON(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		body        string
+		wantStatus  int
+		wantInvokes int32
+	}{
+		{name: "trailing garbage", body: `{"model":"demo"} garbage`, wantStatus: http.StatusBadRequest, wantInvokes: 0},
+		{name: "second JSON value", body: `{"model":"demo"} {"model":"demo"}`, wantStatus: http.StatusBadRequest, wantInvokes: 0},
+		{name: "trailing whitespace", body: "{\"model\":\"demo\"} \n\t\r\n ", wantStatus: http.StatusOK, wantInvokes: 1},
+		{name: "valid input", body: `{"model":"demo"}`, wantStatus: http.StatusOK, wantInvokes: 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			model := &serveStub{label: "demo"}
+			srv := &server{
+				publicModels: map[string]routing.Model{"demo": model},
+				maxBodyBytes: 1024,
+			}
+			req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(tt.body))
+			rec := httptest.NewRecorder()
+
+			srv.httpPostChatCompletions(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d; body = %s", rec.Code, tt.wantStatus, rec.Body.String())
+			}
+			if got := model.invokes.Load(); got != tt.wantInvokes {
+				t.Fatalf("model invocations = %d, want %d", got, tt.wantInvokes)
+			}
+		})
+	}
+}
+
 func chatCompletionBodyOfSize(t *testing.T, size int) string {
 	t.Helper()
 	const prefix = `{"model":"demo","padding":"`
