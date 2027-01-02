@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -35,6 +36,42 @@ func (m *healthyStub) Invoke(*http.Request) (*http.Response, error) {
 		Header:     make(http.Header),
 		Body:       io.NopCloser(strings.NewReader(m.name)),
 	}, nil
+}
+
+type startupCountingStub struct {
+	healthyStub
+	pings atomic.Int32
+}
+
+func (m *startupCountingStub) Startup(context.Context) error { return nil }
+
+func (m *startupCountingStub) Ping(context.Context) (bool, error) {
+	m.pings.Add(1)
+	return true, nil
+}
+
+func TestHealthyStartupStartsOneHealthCheckAcrossAliases(t *testing.T) {
+	inner := &startupCountingStub{
+		healthyStub: healthyStub{name: "local", pingOK: true},
+	}
+	model := Healthy(inner, time.Hour)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	for _, alias := range []Model{model, Label("alias-a", model), Label("alias-b", model)} {
+		if err := alias.Startup(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	deadline := time.Now().Add(100 * time.Millisecond)
+	for inner.pings.Load() < 2 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if got := inner.pings.Load(); got != 1 {
+		t.Fatalf("health pings = %d, want 1", got)
+	}
 }
 
 func startHealthy(t *testing.T, model Model) {

@@ -25,6 +25,9 @@ type healthyModel struct {
 
 	healthyMut sync.RWMutex
 	healthy    bool
+
+	startupMut sync.Mutex
+	started    bool
 }
 
 func (hm *healthyModel) Label() string {
@@ -40,6 +43,13 @@ func (hm *healthyModel) Startup(ctx context.Context) error {
 	if err := hm.model.Startup(ctx); err != nil {
 		return fmt.Errorf("startup model %q: %w", hm.model.Label(), err)
 	}
+
+	hm.startupMut.Lock()
+	defer hm.startupMut.Unlock()
+	if hm.started {
+		return nil
+	}
+	hm.started = true
 
 	var interval time.Duration
 
