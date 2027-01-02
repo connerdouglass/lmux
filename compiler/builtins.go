@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"fmt"
+	"math"
 	"sort"
 
 	"github.com/connerdouglass/lmux/routing"
@@ -221,7 +222,7 @@ func compileLimit(args []Value) (Value, error) {
 		return nil, err
 	}
 
-	if max != float64(int64(max)) || max < 1 {
+	if max != float64(int64(max)) || max < 1 || max >= float64(math.MaxInt) {
 		return nil, fmt.Errorf(
 			"limit concurrency must be a positive whole number",
 		)

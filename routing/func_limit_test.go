@@ -175,6 +175,27 @@ func TestLimitRejectsOverCapacity(t *testing.T) {
 	}
 }
 
+func TestLimitAboveInt32DoesNotWrap(t *testing.T) {
+	inner := &slotStub{label: "inner"}
+	limited := Limit(inner, 1<<32)
+	asLimit := asLimitModel(t, limited)
+
+	req, err := http.NewRequest(http.MethodPost, "/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := limited.Invoke(req)
+	if err != nil {
+		t.Fatalf("got %v, want successful invoke for limit 4294967296", err)
+	}
+	_ = res.Body.Close()
+
+	if asLimit.InFlight() != 0 {
+		t.Fatalf("in flight = %d, want 0 after close", asLimit.InFlight())
+	}
+}
+
 func TestLimitPriorityFallback(t *testing.T) {
 	inner := &slotStub{label: "gpu"}
 	fallback := &slotStub{label: "fallback"}
