@@ -375,7 +375,7 @@ func hopByHopResponseHeaders(header http.Header) map[string]bool {
 		"Transfer-Encoding",
 		"Upgrade",
 	} {
-		drop[name] = true
+		drop[http.CanonicalHeaderKey(name)] = true
 	}
 	return drop
 }

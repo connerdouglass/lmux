@@ -27,6 +27,7 @@ func (hopHeadersStub) Invoke(*http.Request) (*http.Response, error) {
 	header.Set("Connection", "X-Hop-Nominated, Keep-Alive")
 	header.Set("X-Hop-Nominated", "drop-me")
 	header.Set("Upgrade", "h2c")
+	header.Set("TE", "trailers")
 	header.Set("Transfer-Encoding", "chunked")
 	return &http.Response{
 		StatusCode: http.StatusOK,
@@ -49,6 +50,7 @@ func TestServeModelStripsHopByHopResponseHeaders(t *testing.T) {
 		"Connection",
 		"X-Hop-Nominated",
 		"Upgrade",
+		"TE",
 		"Transfer-Encoding",
 		metrics.ServingUpstreamHeader,
 	} {
