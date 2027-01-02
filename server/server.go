@@ -277,8 +277,18 @@ func (r *statusRecorder) Flush() {
 func readBodyAndModel(body io.ReadCloser) (requestWithModel, error) {
 	defer func() { _ = body.Close() }()
 	var result requestWithModel
-	err := json.NewDecoder(body).Decode(&result)
-	return result, err
+	dec := json.NewDecoder(body)
+	if err := dec.Decode(&result); err != nil {
+		return result, err
+	}
+	var extra json.RawMessage
+	if err := dec.Decode(&extra); err != io.EOF {
+		if err == nil {
+			return result, fmt.Errorf("unexpected trailing JSON value")
+		}
+		return result, fmt.Errorf("unexpected trailing data: %w", err)
+	}
+	return result, nil
 }
 
 type requestWithModel struct {
