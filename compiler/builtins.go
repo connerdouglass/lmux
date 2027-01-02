@@ -518,7 +518,9 @@ func compileEq(args []Value) (Value, error) {
 		return BoolValue(args[0].(NumberValue) == args[1].(NumberValue)), nil
 	case TypeDuration:
 		return BoolValue(args[0].(DurationValue) == args[1].(DurationValue)), nil
+	case TypeBool:
+		return BoolValue(args[0].(BoolValue) == args[1].(BoolValue)), nil
 	default:
-		return BoolValue(args[0] == args[1]), nil
+		return nil, fmt.Errorf("eq is not supported for %s values", args[0].Type())
 	}
 }
