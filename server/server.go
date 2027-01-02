@@ -352,6 +352,34 @@ func (r *requestWithModel) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// hopByHopResponseHeaders returns the canonical header names that must not be
+// forwarded to the client: the standard hop-by-hop set plus any header
+// nominated by a Connection header value.
+func hopByHopResponseHeaders(header http.Header) map[string]bool {
+	drop := make(map[string]bool)
+	for _, value := range header.Values("Connection") {
+		for _, name := range strings.Split(value, ",") {
+			if name = strings.TrimSpace(name); name != "" {
+				drop[http.CanonicalHeaderKey(name)] = true
+			}
+		}
+	}
+	for _, name := range []string{
+		"Connection",
+		"Proxy-Connection",
+		"Keep-Alive",
+		"Proxy-Authenticate",
+		"Proxy-Authorization",
+		"TE",
+		"Trailer",
+		"Transfer-Encoding",
+		"Upgrade",
+	} {
+		drop[name] = true
+	}
+	return drop
+}
+
 func serveModel(
 	w http.ResponseWriter,
 	req *http.Request,
@@ -440,12 +468,18 @@ func serveModel(
 		return
 	}
 
-	// Production code should filter hop-by-hop headers.
+	// Filter hop-by-hop headers, including headers nominated by Connection,
+	// mirroring upstream.removeHopByHopHeaders. The internal serving-upstream
+	// header is captured for metrics but not forwarded.
+	hopByHop := hopByHopResponseHeaders(resp.Header)
 	for key, values := range resp.Header {
 		if http.CanonicalHeaderKey(key) == metrics.ServingUpstreamHeader {
 			if writer.servingUpstream == "" && len(values) > 0 {
 				writer.servingUpstream = values[0]
 			}
+			continue
+		}
+		if hopByHop[http.CanonicalHeaderKey(key)] {
 			continue
 		}
 		for _, value := range values {
