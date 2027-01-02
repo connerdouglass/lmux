@@ -1078,3 +1078,62 @@ func TestRuntimeCompilationErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestCompileEqRejectsMapValues(t *testing.T) {
+	_, err := compileEq([]Value{
+		MapValue{"a": NumberValue(1)},
+		MapValue{"a": NumberValue(1)},
+	})
+	if err == nil {
+		t.Fatal("expected error for map equality")
+	}
+	if !strings.Contains(err.Error(), "eq is not supported for map") {
+		t.Fatalf("got %q", err.Error())
+	}
+
+	config := parseSource(t, `
+		upstream ollama {
+			baseurl = "http://localhost:11434"
+		}
+
+		public model a = if(
+			eq({"a" => 1}, {"a" => 1}),
+			ollama["chat"],
+			ollama["chat"],
+		)
+	`)
+	if _, err := newTestCompiler(t).Compile(config); err == nil {
+		t.Fatal("expected compilation error for map equality")
+	} else if !strings.Contains(err.Error(), "eq is not supported for map") {
+		t.Fatalf("got %q", err.Error())
+	}
+}
+
+func TestCompileEqSupportedTypes(t *testing.T) {
+	tests := []struct {
+		name string
+		a    Value
+		b    Value
+		want bool
+	}{
+		{"string equal", StringValue("x"), StringValue("x"), true},
+		{"string unequal", StringValue("x"), StringValue("y"), false},
+		{"number equal", NumberValue(1), NumberValue(1), true},
+		{"number unequal", NumberValue(1), NumberValue(2), false},
+		{"duration equal", DurationValue(1), DurationValue(1), true},
+		{"duration unequal", DurationValue(1), DurationValue(2), false},
+		{"bool equal", BoolValue(true), BoolValue(true), true},
+		{"bool unequal", BoolValue(true), BoolValue(false), false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := compileEq([]Value{test.a, test.b})
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != BoolValue(test.want) {
+				t.Fatalf("got %v, want %v", got, test.want)
+			}
+		})
+	}
+}
