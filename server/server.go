@@ -70,19 +70,27 @@ func (s *server) initialize(ctx context.Context) error {
 }
 
 func (s *server) Run(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	errCh := make(chan error, 2)
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		if err := s.runOpenAIServer(ctx, s.addr); err != nil {
-			slog.Error("run openai server", "error", err)
-		}
+		errCh <- s.runOpenAIServer(ctx, s.addr)
 	})
 	wg.Go(func() {
-		if err := s.runPrometheusServer(ctx, s.metricsAddr); err != nil {
-			slog.Error("run prometheus server", "error", err)
-		}
+		errCh <- s.runPrometheusServer(ctx, s.metricsAddr)
 	})
+
+	err := <-errCh
+	if err != nil {
+		cancel()
+	}
 	wg.Wait()
-	return nil
+	if err != nil {
+		return err
+	}
+	return <-errCh
 }
 
 func (s *server) runOpenAIServer(ctx context.Context, addr string) error {
