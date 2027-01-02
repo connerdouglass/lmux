@@ -22,14 +22,14 @@ func Limit(model Model, max int) Model {
 	}
 	return &limitModel{
 		model: model,
-		max:   int32(max),
+		max:   int64(max),
 	}
 }
 
 type limitModel struct {
 	model    Model
-	max      int32
-	inFlight atomic.Int32
+	max      int64
+	inFlight atomic.Int64
 
 	startup sync.Once
 }

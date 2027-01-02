@@ -966,6 +966,14 @@ func TestLimitCompileRejectsInvalidConcurrency(t *testing.T) {
 			`,
 			want: "positive whole number",
 		},
+		{
+			name: "overflow",
+			source: `
+				upstream ollama { baseurl = "http://localhost:11434" }
+				public model a = limit(ollama["chat"], 9223372036854775808)
+			`,
+			want: "positive whole number",
+		},
 	}
 
 	for _, test := range tests {
@@ -979,6 +987,16 @@ func TestLimitCompileRejectsInvalidConcurrency(t *testing.T) {
 				t.Fatalf("got %q", err.Error())
 			}
 		})
+	}
+}
+
+func TestLimitCompileAcceptsAboveInt32(t *testing.T) {
+	config := parseSource(t, `
+		upstream ollama { baseurl = "http://localhost:11434" }
+		public model a = limit(ollama["chat"], 4294967296)
+	`)
+	if _, err := newTestCompiler(t).Compile(config); err != nil {
+		t.Fatalf("limit above int32 should compile: %v", err)
 	}
 }
 
