@@ -85,7 +85,15 @@ func (lm *loadedModel) Invoke(req *http.Request) (*http.Response, error) {
 		)
 		res, err := model.Invoke(req)
 		if err != nil {
-			return nil, wrapFailedCandidate(model, err)
+			if i < len(lm.models)-1 {
+				RecordFailover(req, model, err)
+			}
+			allErrors = append(allErrors, fmt.Errorf(
+				"%s: %w",
+				model.Label(),
+				err,
+			))
+			continue
 		}
 		return res, nil
 	}
